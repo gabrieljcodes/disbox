@@ -2241,9 +2241,24 @@ func (s *Server) handleQueueMove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		jsonError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
+
+	userID, ok := s.resolveUser(w, r)
+	if !ok {
+		return
+	}
+
+	s.apiRateLimitsMu.Lock()
+	rateKey := "speedtest:" + userID
+	if last, exists := s.apiRateLimits[rateKey]; exists && time.Since(last) < 5*time.Second {
+		s.apiRateLimitsMu.Unlock()
+		jsonError(w, http.StatusTooManyRequests, "Speedtest rate limit exceeded. Please wait a few seconds.")
+		return
+	}
+	s.apiRateLimits[rateKey] = time.Now()
+	s.apiRateLimitsMu.Unlock()
 
 	sizeStr := r.URL.Query().Get("size")
 	size, err := strconv.ParseInt(sizeStr, 10, 64)

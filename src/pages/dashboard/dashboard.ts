@@ -33,10 +33,18 @@ async function initApp() {
   let errorMessage = '';
   if (errorCode === 'access_denied') {
     errorMessage = 'Access Denied: Your Discord account is not on the access whitelist.';
+  } else if (errorCode === 'oauth_cancelled') {
+    errorMessage = 'Discord authorization was cancelled. Please try signing in again.';
+  } else if (errorCode === 'oauth_state_mismatch') {
+    errorMessage = 'Login verification failed (invalid or expired OAuth state). Please try again.';
+  } else if (errorCode === 'oauth_failed') {
+    errorMessage = 'Discord OAuth failed to return a valid authorization code. Please try again.';
   } else if (errorCode === 'internal_error') {
     errorMessage = 'Authentication Error: Failed to complete Discord OAuth login.';
   } else if (errorCode === 'session_expired') {
     errorMessage = 'Your session has expired. Please sign in again.';
+  } else if (errorCode) {
+    errorMessage = 'Authentication failed. Please try signing in again.';
   }
 
   // Check current session
