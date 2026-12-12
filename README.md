@@ -222,7 +222,7 @@ Contributions are welcome! Feel free to open issues or pull requests.
 
 ## 📄 License
 
-This project is open source and available under the GPL-3.0.
+This project is open source and available under the AGPL-3.0.
 
 ## ⚠️ Disclaimer
 
