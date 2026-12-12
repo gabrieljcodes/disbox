@@ -909,3 +909,7 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          description: Unauthorized
+        '429':
+          description: Speedtest rate limit exceeded

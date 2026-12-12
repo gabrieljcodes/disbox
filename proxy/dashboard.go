@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -22,7 +23,57 @@ func (s *Server) handleHostersPage(w http.ResponseWriter, r *http.Request) {
 	hostersTemplate.Execute(w, nil)
 }
 
+const oauthStateCookieName = "disbox_oauth_state"
+
+func (s *Server) isHTTPS(r *http.Request) bool {
+	if strings.HasPrefix(strings.ToLower(s.baseURL), "https://") {
+		return true
+	}
+	if r != nil {
+		if r.TLS != nil {
+			return true
+		}
+		if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
+			first := strings.TrimSpace(strings.Split(proto, ",")[0])
+			if strings.EqualFold(first, "https") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Server) clearOAuthStateCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   s.isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		log.Printf("OAuth state generation error: %v", err)
+		http.Redirect(w, r, "/dashboard?error=internal_error", http.StatusTemporaryRedirect)
+		return
+	}
+	state := hex.EncodeToString(b)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCookieName,
+		Value:    state,
+		Path:     "/",
+		MaxAge:   600,
+		HttpOnly: true,
+		Secure:   s.isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+
 	redirectURI := s.baseURL + "/auth/callback"
 	u, _ := url.Parse("https://discord.com/api/oauth2/authorize")
 	q := u.Query()
@@ -30,15 +81,37 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	q.Set("redirect_uri", redirectURI)
 	q.Set("response_type", "code")
 	q.Set("scope", "identify guilds guilds.members.read")
+	q.Set("state", state)
 	u.RawQuery = q.Encode()
 
 	http.Redirect(w, r, u.String(), http.StatusTemporaryRedirect)
 }
 
 func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
+	stateCookie, stateErr := r.Cookie(oauthStateCookieName)
+	s.clearOAuthStateCookie(w, r)
+
+	if errParam := r.URL.Query().Get("error"); errParam != "" {
+		log.Printf("OAuth provider error: %s", errParam)
+		if errParam == "access_denied" {
+			http.Redirect(w, r, "/dashboard?error=oauth_cancelled", http.StatusTemporaryRedirect)
+			return
+		}
+		http.Redirect(w, r, "/dashboard?error=oauth_failed", http.StatusTemporaryRedirect)
+		return
+	}
+
+	state := r.URL.Query().Get("state")
+	if stateErr != nil || state == "" || len(state) != len(stateCookie.Value) ||
+		subtle.ConstantTimeCompare([]byte(state), []byte(stateCookie.Value)) != 1 {
+		log.Printf("OAuth state mismatch or missing")
+		http.Redirect(w, r, "/dashboard?error=oauth_state_mismatch", http.StatusTemporaryRedirect)
+		return
+	}
+
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=oauth_failed", http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -59,7 +132,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("OAuth token error: %v", err)
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=internal_error", http.StatusTemporaryRedirect)
 		return
 	}
 	defer resp.Body.Close()
@@ -69,7 +142,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&tokenRes); err != nil || tokenRes.AccessToken == "" {
 		log.Printf("OAuth token decode error or empty token")
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=oauth_failed", http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -80,7 +153,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	respUser, err := client.Do(reqUser)
 	if err != nil {
 		log.Printf("OAuth user profile error: %v", err)
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=internal_error", http.StatusTemporaryRedirect)
 		return
 	}
 	defer respUser.Body.Close()
@@ -92,7 +165,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(respUser.Body).Decode(&userRes); err != nil {
 		log.Printf("OAuth user decode error: %v", err)
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=internal_error", http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -187,7 +260,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.store.SaveSession(sessionToken, userID); err != nil {
 		log.Printf("Session save error: %v", err)
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=internal_error", http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -198,7 +271,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   30 * 24 * 60 * 60,
 		HttpOnly: true,
-		Secure:   strings.HasPrefix(s.baseURL, "https"),
+		Secure:   s.isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -217,6 +290,8 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   s.isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
 	})
 
 	http.Redirect(w, r, "/auth/login", http.StatusTemporaryRedirect)
