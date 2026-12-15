@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: Disbox API
-  description: Public API for managing Disbox downloads, history, and search.
+  title: relais API
+  description: Public API for managing relais downloads, history, and search.
   version: "1.0.0"
 servers:
   - url: /
@@ -11,7 +11,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: Disbox Token
+      bearerFormat: relais Token
   schemas:
     ApiResponse:
       type: object
@@ -75,7 +75,7 @@ tags:
     description: Administrative endpoints for access control
 
 paths:
-  /v1/me:
+  /api/v1/auth/me:
     get:
       summary: Get current user info
       tags: [User]
@@ -99,7 +99,7 @@ paths:
                       avatar_url:
                         type: string
 
-  /v1/user/profile:
+  /api/v1/user/profile:
     get:
       summary: Get user profile and stats
       tags: [User]
@@ -107,7 +107,7 @@ paths:
         '200':
           description: User statistics and FTP configuration state
 
-  /v1/user/ftp:
+  /api/v1/user/ftp:
     post:
       summary: Update FTP settings
       tags: [FTP]
@@ -129,7 +129,7 @@ paths:
         '200':
           description: FTP settings saved successfully
 
-  /v1/ftp/send:
+  /api/v1/relay/ftp/send:
     post:
       summary: Send download to FTP
       tags: [FTP]
@@ -147,7 +147,7 @@ paths:
         '200':
           description: FTP upload started successfully
 
-  /v1/hosters:
+  /api/v1/relay/hosters:
     get:
       summary: Get supported hosters
       description: Returns a dynamic, aggregated list of hosters that TorBox supports with combined limits across all API keys.
@@ -167,7 +167,7 @@ paths:
                     items:
                       type: object
 
-  /v1/history:
+  /api/v1/transfers:
     get:
       summary: Get download history
       tags: [User]
@@ -186,7 +186,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/HistoryItem'
 
-  /v1/queue-status:
+  /api/v1/relay/queue-status:
     get:
       summary: Get Queue Status
       description: Returns the global slots capacity, active jobs, and queued jobs. This helps identify if a new download will be queued or start immediately.
@@ -213,7 +213,7 @@ paths:
                       available_slots:
                         type: integer
 
-  /v1/queue:
+  /api/v1/relay/queue:
     get:
       summary: Get Queue Items
       description: Returns the user's queued downloads. Administrators can pass user_id to view another user's queue or omit it to see the global queue.
@@ -240,7 +240,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/QueueItem'
 
-  /v1/queue/{id}:
+  /api/v1/relay/queue/{id}:
     delete:
       summary: Remove from Queue
       description: Removes an item from the queue. Admin users can remove any user's item.
@@ -267,7 +267,7 @@ paths:
                       message:
                         type: string
 
-  /v1/queue/{id}/position:
+  /api/v1/relay/queue/{id}/position:
     patch:
       summary: Move Queue Item
       description: Changes the position of an item in the queue. Admin users can move any user's item.
@@ -304,10 +304,10 @@ paths:
                       message:
                         type: string
 
-  /v1/add-torrent:
+  /api/v1/transfers/torrent:
     post:
       summary: Add a Torrent
-      description: Adds a magnet link or torrent to your Disbox.
+      description: Adds a magnet link or torrent to your relais.
       tags: [Downloads]
       requestBody:
         required: true
@@ -345,7 +345,7 @@ paths:
                       message:
                         type: string
 
-  /v1/torrents/magnettofile:
+  /api/v1/transfers/magnet-to-file:
     post:
       summary: Magnet To File
       description: Converts any magnet to a torrent file object. Free endpoint.
@@ -369,7 +369,7 @@ paths:
               schema:
                 type: object
 
-  /v1/torrents/exportdata:
+  /api/v1/transfers/export-data:
     get:
       summary: Export Torrent Data
       description: Exports the magnet or torrent file.
@@ -398,10 +398,10 @@ paths:
                 type: string
                 format: binary
 
-  /v1/add-torrent-file:
+  /api/v1/transfers/torrent-file:
     post:
       summary: Add a Torrent File
-      description: Adds a .torrent file to your Disbox.
+      description: Adds a .torrent file to your relais.
       tags: [Downloads]
       requestBody:
         required: true
@@ -440,10 +440,10 @@ paths:
                       message:
                         type: string
 
-  /v1/add-webdl:
+  /api/v1/transfers/webdl:
     post:
       summary: Add a Web Download
-      description: Adds a direct URL (HTTP/HTTPS) to your Disbox.
+      description: Adds a direct URL (HTTP/HTTPS) to your relais.
       tags: [Downloads]
       requestBody:
         required: true
@@ -481,7 +481,7 @@ paths:
                       message:
                         type: string
 
-  /v1/remove-download:
+  /api/v1/transfers/remove:
     post:
       summary: Remove a download
       description: Deletes one or more downloads from your history and cancels them if active.
@@ -505,7 +505,7 @@ paths:
         '200':
           description: Download(s) removed successfully
 
-  /v1/remove-downloads:
+  /api/v1/transfers/remove-batch:
     post:
       summary: Mass remove downloads
       description: Deletes multiple downloads from history and cancels them from TorBox.
@@ -549,7 +549,7 @@ paths:
                       message:
                         type: string
 
-  /v1/regenerate:
+  /api/v1/transfers/regenerate:
     post:
       summary: Regenerate a download link
       description: Regenerates the public proxy link token for a download.
@@ -569,7 +569,7 @@ paths:
         '200':
           description: Link regenerated successfully
 
-  /v1/search:
+  /api/v1/search:
     get:
       summary: Search AIOStreams
       tags: [Search]
@@ -590,7 +590,7 @@ paths:
         '200':
           description: Search results
 
-  /v1/tmdb/search:
+  /api/v1/search/tmdb:
     get:
       summary: Search TMDB
       tags: [Search]
@@ -610,7 +610,7 @@ paths:
         '200':
           description: TMDB Search results
 
-  /v1/anilist/search:
+  /api/v1/search/anilist:
     get:
       summary: Search AniList
       tags: [Search]
@@ -624,7 +624,7 @@ paths:
         '200':
           description: AniList Search results
 
-  /v1/announcements:
+  /api/v1/announcements:
     get:
       summary: Get Global Announcements
       description: Returns an array of active global announcements.
@@ -633,7 +633,7 @@ paths:
         '200':
           description: Announcements list
 
-  /v1/admin/announcements/add:
+  /api/v1/admin/announcements/add:
     post:
       summary: Create Global Announcement
       tags: [Admin]
@@ -651,7 +651,7 @@ paths:
         '200':
           description: Announcement created
 
-  /v1/admin/announcements/clear:
+  /api/v1/admin/announcements/clear:
     post:
       summary: Clear All Global Announcements
       tags: [Admin]
@@ -659,7 +659,7 @@ paths:
         '200':
           description: Announcements cleared
 
-  /v1/admin/announcements/remove:
+  /api/v1/admin/announcements/remove:
     post:
       summary: Remove Global Announcement
       tags: [Admin]
@@ -677,7 +677,7 @@ paths:
         '200':
           description: Announcement removed
 
-  /v1/admin/access:
+  /api/v1/admin/access:
     get:
       summary: Get access control list
       tags: [Admin]
@@ -703,7 +703,7 @@ paths:
                         items:
                           type: object
 
-  /v1/admin/access/check:
+  /api/v1/admin/access/check:
     get:
       summary: Check user access status
       tags: [Admin]
@@ -717,7 +717,7 @@ paths:
         '200':
           description: User status
 
-  /v1/admin/access/add:
+  /api/v1/admin/access/add:
     post:
       summary: Add user to access list
       tags: [Admin]
@@ -738,7 +738,7 @@ paths:
         '200':
           description: User added
 
-  /v1/admin/access/remove:
+  /api/v1/admin/access/remove:
     post:
       summary: Remove user from access list
       tags: [Admin]
@@ -756,7 +756,7 @@ paths:
         '200':
           description: User removed
 
-  /v1/admin/access/toggle:
+  /api/v1/admin/access/toggle:
     post:
       summary: Toggle access lists
       tags: [Admin]
@@ -777,7 +777,7 @@ paths:
         '200':
           description: List toggled
 
-  /v1/user/cloud:
+  /api/v1/user/cloud:
     post:
       summary: Update user cloud tokens
       tags: [User]
@@ -804,7 +804,7 @@ paths:
         '200':
           description: Cloud tokens updated successfully
 
-  /v1/integration/{provider}:
+  /api/v1/relay/integration/{provider}:
     post:
       summary: Upload a downloaded file to a cloud provider
       tags: [Integration]
@@ -829,10 +829,10 @@ paths:
       responses:
         '200':
           description: Upload started
-  /v1/speedtest:
+  /api/v1/relay/speedtest:
     get:
       summary: Server Speed Test
-      description: Returns a stream of dummy data to measure download speed from the Disbox server.
+      description: Returns a stream of dummy data to measure download speed from the relais server.
       tags: [Downloads]
       parameters:
         - name: size
