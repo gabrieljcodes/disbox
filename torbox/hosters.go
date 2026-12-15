@@ -7,20 +7,20 @@ import (
 )
 
 type HosterInfo struct {
-	ID                    int      `json:"id"`
-	Name                  string   `json:"name"`
-	Domains               []string `json:"domains"`
-	URL                   string   `json:"url"`
-	Icon                  string   `json:"icon"`
-	Status                bool     `json:"status"`
-	Type                  string   `json:"type"`
-	Note                  *string  `json:"note"`
-	NSFW                  bool     `json:"nsfw"`
-	DailyLinkLimit        int      `json:"daily_link_limit"`
-	DailyLinkUsed         int      `json:"daily_link_used"`
-	DailyBandwidthLimit   int64    `json:"daily_bandwidth_limit"`
-	DailyBandwidthUsed    int64    `json:"daily_bandwidth_used"`
-	PerLinkSizeLimit      int64    `json:"per_link_size_limit"`
+	ID                  int      `json:"id"`
+	Name                string   `json:"name"`
+	Domains             []string `json:"domains"`
+	URL                 string   `json:"url"`
+	Icon                string   `json:"icon"`
+	Status              bool     `json:"status"`
+	Type                string   `json:"type"`
+	Note                *string  `json:"note"`
+	NSFW                bool     `json:"nsfw"`
+	DailyLinkLimit      int      `json:"daily_link_limit"`
+	DailyLinkUsed       int      `json:"daily_link_used"`
+	DailyBandwidthLimit int64    `json:"daily_bandwidth_limit"`
+	DailyBandwidthUsed  int64    `json:"daily_bandwidth_used"`
+	PerLinkSizeLimit    int64    `json:"per_link_size_limit"`
 }
 
 func (c *Client) GetHosters() ([]HosterInfo, error) {

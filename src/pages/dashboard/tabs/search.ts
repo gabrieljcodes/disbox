@@ -42,7 +42,7 @@ export function initSearchTab(onSuccessSwitch: () => void) {
       const magnet = target.getAttribute('data-magnet') || '';
       if (!magnet) return;
 
-      toastInfo('Adding torrent to Disbox...');
+      toastInfo('Adding torrent to relais...');
       const res = await addTorrent(magnet);
       if (res.success) {
         toastSuccess('Torrent added to downloads!');

@@ -362,7 +362,7 @@ func (s *Server) searchTorrentIndexersForGame(gameTitle string) []GameDownloadIt
 		return nil
 	}
 
-	req.Header.Set("User-Agent", "Disbox/1.0")
+	req.Header.Set("User-Agent", "relais/1.0")
 	req.Header.Set("Accept", "application/json")
 
 	client := &http.Client{Timeout: 15 * time.Second}

@@ -1,112 +1,169 @@
+@layer reset, base, components;
+
 @import './tokens.css';
 
-/* ─── Modern CSS Reset ─── */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer reset {
+  html,
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  ul,
+  ol,
+  li,
+  figure,
+  pre,
+  blockquote {
+    margin: 0;
+    padding: 0;
+  }
 
-html {
-  color-scheme: dark;
-  font-size: 14px;
-  -webkit-text-size-adjust: 100%;
-}
+  html {
+    box-sizing: border-box;
+    color-scheme: dark;
+    font-size: 14px;
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  line-height: 1.5;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
-}
-
-/* Ambient subtle background glow */
-body::before {
-  content: '';
-  position: fixed;
-  top: -240px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 900px;
-  height: 500px;
-  background: var(--gradient-glow);
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* ─── Scrollbars ─── */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-full);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-/* ─── Accessible Focus Rings ─── */
-:focus-visible {
-  outline: 2px solid var(--brand-green) !important;
-  outline-offset: 2px;
-}
-
-/* ─── Reduced Motion ─── */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  :where(body, div, section, main, aside, nav, header, footer, article, button, input, select, textarea, a, span, pre, code, table, th, td, label) {
+    box-sizing: border-box;
   }
 }
 
-/* ─── Typography & Utilities ─── */
-h1, h2, h3, h4, h5, h6 {
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
-}
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    accent-color: var(--accent-emerald);
+    line-height: 1.5;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
 
-p {
-  color: var(--text-secondary);
-}
+  /* Standard scrollbar styling + WebKit fallback guarded by @supports not */
+  .scroller,
+  html,
+  body,
+  .tab-navigation,
+  .modal-body,
+  .dropdown-menu {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  @supports not (scrollbar-color: auto) {
+    html,
+    body,
+    .scroller,
+    .tab-navigation,
+    .modal-body,
+    .dropdown-menu {
+      scrollbar-width: auto;
+    }
 
-button {
-  font-family: inherit;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  color: inherit;
-}
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
 
-input, select, textarea {
-  font-family: inherit;
-  font-size: inherit;
-  color: inherit;
-}
+    ::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
 
-.mono {
-  font-family: var(--font-mono);
-}
+    ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 2px;
+    }
 
-.container {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 20px;
-  position: relative;
-  z-index: var(--z-base);
+    ::-webkit-scrollbar-thumb:hover {
+      background: #52525B;
+    }
+  }
+
+  @supports not (accent-color: #10B981) {
+    input[type='checkbox'] {
+      border: 1px solid var(--border-focus);
+      background: var(--bg-input);
+    }
+  }
+
+  /* ─── Accessible Focus Rings ─── */
+  :focus-visible {
+    outline: 2px solid var(--accent-emerald) !important;
+    outline-offset: 2px;
+  }
+
+  /* ─── Reduced Motion ─── */
+  @media (prefers-reduced-motion: reduce) {
+    :where(body, div, section, button, a, input, select, textarea, span) {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* ─── Typography & Utilities ─── */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    color: var(--text-secondary);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button {
+    font-family: inherit;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: inherit;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .mono,
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .container {
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: 20px;
+    position: relative;
+    z-index: var(--z-base);
+  }
 }

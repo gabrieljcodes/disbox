@@ -1,31 +1,44 @@
 import { apiFetch } from './client';
 import type { AuthUser, SpeedtestResult, UserProfileResponse, UserFtpSettings, UserCloudSettings } from '../types/api';
 
+export interface RelayStatusResponse {
+  ok: boolean;
+  service: string;
+  version: string;
+  active_keys: number;
+  cache_only: boolean;
+  database: string;
+}
+
 export async function fetchMe() {
-  return apiFetch<AuthUser>('/v1/me');
+  return apiFetch<AuthUser>('/api/v1/auth/me');
+}
+
+export async function fetchRelayStatus() {
+  return apiFetch<RelayStatusResponse>('/api/v1/relay/status');
 }
 
 export async function fetchUserProfile() {
-  return apiFetch<UserProfileResponse>('/v1/user/profile');
+  return apiFetch<UserProfileResponse>('/api/v1/user/profile');
 }
 
 export async function fetchUserFtp() {
-  return apiFetch<UserFtpSettings>('/v1/user/ftp');
+  return apiFetch<UserFtpSettings>('/api/v1/user/ftp');
 }
 
 export async function saveUserFtp(settings: Partial<UserFtpSettings>) {
-  return apiFetch('/v1/user/ftp', {
+  return apiFetch('/api/v1/user/ftp', {
     method: 'POST',
     body: JSON.stringify(settings),
   });
 }
 
 export async function fetchUserCloud() {
-  return apiFetch<UserCloudSettings>('/v1/user/cloud');
+  return apiFetch<UserCloudSettings>('/api/v1/user/cloud');
 }
 
 export async function saveUserCloud(config: UserCloudSettings) {
-  return apiFetch('/v1/user/cloud', {
+  return apiFetch('/api/v1/user/cloud', {
     method: 'POST',
     body: JSON.stringify(config),
   });
@@ -35,7 +48,7 @@ export async function runSpeedtest(): Promise<{ success: boolean; data?: Speedte
   const pingStart = performance.now();
   const testBytes = 10 * 1024 * 1024; // 10MB
   try {
-    const response = await fetch(`/v1/speedtest?size=${testBytes}`, {
+    const response = await fetch(`/api/v1/relay/speedtest?size=${testBytes}`, {
       cache: 'no-store',
     });
     const pingTime = Math.max(1, Math.round(performance.now() - pingStart));

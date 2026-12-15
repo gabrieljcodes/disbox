@@ -27,6 +27,7 @@ export function initUserProfileModal() {
 
     if (res.success) {
       toastSuccess('FTP settings saved');
+      window.dispatchEvent(new CustomEvent('relais:exports-updated'));
     } else {
       toastError(res.error || 'Failed to save FTP settings');
     }
@@ -53,6 +54,7 @@ export function initUserProfileModal() {
 
     if (res.success) {
       toastSuccess('Cloud tokens updated successfully');
+      window.dispatchEvent(new CustomEvent('relais:exports-updated'));
     } else {
       toastError(res.error || 'Failed to save cloud tokens');
     }

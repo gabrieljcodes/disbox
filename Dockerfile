@@ -12,7 +12,7 @@ COPY src/ ./src/
 
 RUN npm run build
 
-# ─── Stage 2: Build Go Backend ───
+# ─── Stage 2: Build Go Backend (Pure-Go SQLite, CGO_ENABLED=0) ───
 FROM golang:alpine AS go-builder
 
 WORKDIR /app
@@ -22,14 +22,11 @@ RUN apk add --no-cache git
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy backend source code
 COPY . .
-
-# Copy built frontend dist into proxy/dist
 COPY --from=frontend-builder /app/proxy/dist ./proxy/dist
 
-# Build the Go application
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o disbox .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X relais/version.Version=${VERSION}" -o relais .
 
 # ─── Stage 3: Minimal Production Runtime ───
 FROM alpine:latest
@@ -38,8 +35,9 @@ RUN apk --no-cache add ca-certificates tzdata
 
 WORKDIR /app
 
-COPY --from=go-builder /app/disbox /app/disbox
+COPY --from=go-builder /app/relais /app/relais
+RUN mkdir -p /app/data
 
 EXPOSE 8080
 
-CMD ["/app/disbox"]
+CMD ["/app/relais"]

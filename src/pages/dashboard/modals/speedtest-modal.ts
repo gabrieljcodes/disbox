@@ -48,7 +48,7 @@ async function startTest() {
   if (statusText) statusText.textContent = 'Measuring server throughput & latency...';
   if (speedVal) speedVal.textContent = '...';
   if (speedUnit) speedUnit.textContent = 'Mbps';
-  if (speedSub) speedSub.textContent = 'Testing connection speed to Disbox server...';
+  if (speedSub) speedSub.textContent = 'Testing connection speed to relais server...';
   if (topbarLabel) topbarLabel.textContent = 'Testing...';
 
   const res = await runSpeedtest();

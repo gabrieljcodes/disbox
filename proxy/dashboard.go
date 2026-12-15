@@ -193,7 +193,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	// Set cookie (30 days)
 	http.SetCookie(w, &http.Cookie{
-		Name:     "disbox_session",
+		Name:     "relais_session",
 		Value:    sessionToken,
 		Path:     "/",
 		MaxAge:   30 * 24 * 60 * 60,
@@ -206,13 +206,13 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie("disbox_session")
+	cookie, err := r.Cookie("relais_session")
 	if err == nil {
 		s.store.DeleteSession(cookie.Value)
 	}
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "disbox_session",
+		Name:     "relais_session",
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,

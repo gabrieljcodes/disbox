@@ -3,9 +3,9 @@ package bot
 import (
 	"fmt"
 	"log"
+	"relais/torbox"
 	"strconv"
 	"strings"
-	"torbox-discord-bot/torbox"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -39,9 +39,9 @@ func (b *Bot) handleSearchMedia(s *discordgo.Session, i *discordgo.InteractionCr
 
 	if len(results) == 0 {
 		embed := &discordgo.MessageEmbed{
-			Title:       "🔍 No Results Found",
-			Description: fmt.Sprintf("No media found matching **\"%s\"**", query),
-			Color:       0xff9800,
+			Title:       "relais · Media Search",
+			Description: fmt.Sprintf("```text\nQuery:   %s\nStatus:  [○ NO RESULTS]\n```", query),
+			Color:       embedColorAmber,
 		}
 		s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
 			Embeds: &[]*discordgo.MessageEmbed{embed},
@@ -82,9 +82,9 @@ func (b *Bot) handleSearchTorrents(s *discordgo.Session, i *discordgo.Interactio
 
 	if len(searchResp.Torrents) == 0 {
 		embed := &discordgo.MessageEmbed{
-			Title:       "🔍 No Torrents Found",
-			Description: fmt.Sprintf("No torrents found matching **\"%s\"**", query),
-			Color:       0xff9800,
+			Title:       "relais · Torrent Search",
+			Description: fmt.Sprintf("```text\nQuery:   %s\nStatus:  [○ NO TORRENTS FOUND]\n```", query),
+			Color:       embedColorAmber,
 		}
 		s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
 			Embeds: &[]*discordgo.MessageEmbed{embed},
@@ -112,43 +112,28 @@ func createMediaSearchEmbed(results []torbox.MetadataInfo, query string, page, t
 	pageResults := results[start:end]
 
 	embed := &discordgo.MessageEmbed{
-		Title:       fmt.Sprintf("🎬 Search Results: \"%s\"", query),
-		Description: fmt.Sprintf("Found %d results | Page %d of %d", len(results), page, totalPages),
-		Color:       0x3498db,
+		Title:       fmt.Sprintf("relais · Media Search · \"%s\"", query),
+		Description: fmt.Sprintf("```text\nMatches:  %d   |   Page: %d / %d\n```", len(results), page, totalPages),
+		Color:       embedColorNeutral,
 		Fields:      []*discordgo.MessageEmbedField{},
 	}
 
 	for idx, result := range pageResults {
-		// Type emoji
-		typeEmoji := "🎬"
-		switch result.MediaType {
-		case "movie":
-			typeEmoji = "🎬"
-		case "series":
-			typeEmoji = "📺"
-		case "anime":
-			typeEmoji = "🎌"
-		}
-
-		// Format description
 		description := result.Description
 		if len(description) > maxDescriptionLen {
 			description = description[:maxDescriptionLen] + "..."
 		}
 
-		// Format genres
 		genres := "N/A"
 		if len(result.Genres) > 0 {
 			genres = strings.Join(result.Genres[:min(3, len(result.Genres))], ", ")
 		}
 
-		// Format rating
 		rating := "N/A"
 		if result.Rating > 0 {
-			rating = fmt.Sprintf("⭐ %.1f/10", result.Rating)
+			rating = fmt.Sprintf("%.1f / 10", result.Rating)
 		}
 
-		// Format release year
 		releaseYear := "N/A"
 		if result.ReleaseYears != nil {
 			switch v := result.ReleaseYears.(type) {
@@ -159,21 +144,10 @@ func createMediaSearchEmbed(results []torbox.MetadataInfo, query string, page, t
 			}
 		}
 
-		fieldValue := fmt.Sprintf(
-			"%s\n\n"+
-				"📅 **Year:** %s\n"+
-				"🎭 **Genres:** %s\n"+
-				"%s\n"+
-				"🌐 **Type:** %s",
-			description,
-			releaseYear,
-			genres,
-			rating,
-			strings.Title(result.MediaType),
-		)
-
-		// Add button to search torrents
-		fieldName := fmt.Sprintf("%d. %s %s", start+idx+1, typeEmoji, result.Title)
+		meta := fmt.Sprintf("Type: %s · Year: %s · Rating: %s · Genres: %s",
+			strings.ToUpper(result.MediaType), releaseYear, rating, genres)
+		fieldValue := fmt.Sprintf("```text\n%s\n```\n%s", meta, description)
+		fieldName := fmt.Sprintf("%d. %s", start+idx+1, result.Title)
 
 		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
 			Name:   fieldName,
@@ -183,7 +157,7 @@ func createMediaSearchEmbed(results []torbox.MetadataInfo, query string, page, t
 	}
 
 	embed.Footer = &discordgo.MessageEmbedFooter{
-		Text: "💡 Use the buttons below to navigate or click 'Search Torrents' to find downloads",
+		Text: "relais · Use Previous / Next to paginate results",
 	}
 
 	return embed
@@ -199,13 +173,12 @@ func createTorrentSearchEmbed(searchResp *torbox.TorrentSearchResponse, query st
 	pageTorrents := searchResp.Torrents[start:end]
 
 	embed := &discordgo.MessageEmbed{
-		Title:       fmt.Sprintf("🌊 Torrent Results: \"%s\"", query),
-		Description: fmt.Sprintf("Found %d torrents | Page %d of %d", len(searchResp.Torrents), page, totalPages),
-		Color:       0x2ecc71,
+		Title:       fmt.Sprintf("relais · Torrent Search · \"%s\"", query),
+		Description: fmt.Sprintf("```text\nMatches:  %d   |   Page: %d / %d\n```", len(searchResp.Torrents), page, totalPages),
+		Color:       embedColorEmerald,
 		Fields:      []*discordgo.MessageEmbedField{},
 	}
 
-	// Add metadata info if available
 	if searchResp.Metadata != nil {
 		metaInfo := fmt.Sprintf(
 			"**%s**\n%s\n\n",
@@ -216,24 +189,19 @@ func createTorrentSearchEmbed(searchResp *torbox.TorrentSearchResponse, query st
 	}
 
 	for idx, torrent := range pageTorrents {
-		// Cache status
-		cacheEmoji := "❔"
-		cacheText := "Unknown"
+		cacheText := "[○ UNKNOWN]"
 		if torrent.Cached != nil {
 			if *torrent.Cached {
-				cacheEmoji = "⚡"
-				cacheText = "Cached"
+				cacheText = "[● CACHED · INSTANT]"
 			} else {
-				cacheEmoji = "⏳"
-				cacheText = "Not Cached"
+				cacheText = "[○ UNCACHED]"
 			}
 		}
 
-		// Quality info from parsed data
 		quality := "Unknown"
 		resolution := ""
 		codec := ""
-		
+
 		if val, ok := torrent.TitleParsedData["resolution"].(string); ok && val != "" {
 			resolution = val
 		}
@@ -249,35 +217,31 @@ func createTorrentSearchEmbed(searchResp *torbox.TorrentSearchResponse, query st
 			qualityStr = fmt.Sprintf("%s %s", resolution, quality)
 		}
 		if codec != "" {
-			qualityStr += fmt.Sprintf(" • %s", codec)
+			qualityStr += fmt.Sprintf(" · %s", codec)
 		}
 
-		fieldValue := fmt.Sprintf(
-			"%s **Cache:** %s\n"+
-				"📦 **Size:** %s\n"+
-				"🎬 **Quality:** %s\n"+
-				"🌱 **Seeds:** %d | 👥 **Peers:** %d\n"+
-				"📊 **Tracker:** %s",
-			cacheEmoji,
+		block := fmt.Sprintf(
+			"Status:   %s\nSize:     %s\nQuality:  %s\nSwarm:    %d seeds · %d peers\nTracker:  %s\nHash:     %s",
 			cacheText,
 			formatBytes(torrent.Size),
 			qualityStr,
 			torrent.LastKnownSeeders,
 			torrent.LastKnownPeers,
 			torrent.Tracker,
+			shortHash(torrent.Hash),
 		)
 
-		fieldName := fmt.Sprintf("%d. %s", start+idx+1, truncateString(torrent.Title, 50))
+		fieldName := fmt.Sprintf("%d. %s", start+idx+1, truncateString(torrent.Title, 64))
 
 		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
 			Name:   fieldName,
-			Value:  fieldValue,
+			Value:  fmt.Sprintf("```text\n%s\n```", block),
 			Inline: false,
 		})
 	}
 
 	embed.Footer = &discordgo.MessageEmbedFooter{
-		Text: "⚡ Cached torrents download instantly • Use buttons to add torrents",
+		Text: "relais · Cached torrents relay instantaneously",
 	}
 
 	return embed
@@ -286,18 +250,17 @@ func createTorrentSearchEmbed(searchResp *torbox.TorrentSearchResponse, query st
 func createMediaSearchButtons(query string, currentPage, totalPages int) []discordgo.MessageComponent {
 	buttons := []discordgo.MessageComponent{}
 
-	// Navigation buttons
 	if totalPages > 1 {
 		leftButton := discordgo.Button{
-			Label:    "⬅️",
-			Style:    discordgo.PrimaryButton,
+			Label:    "Previous",
+			Style:    discordgo.SecondaryButton,
 			CustomID: fmt.Sprintf("media_search_prev_%s_%d", query, currentPage),
 			Disabled: currentPage <= 1,
 		}
 
 		rightButton := discordgo.Button{
-			Label:    "➡️",
-			Style:    discordgo.PrimaryButton,
+			Label:    "Next",
+			Style:    discordgo.SecondaryButton,
 			CustomID: fmt.Sprintf("media_search_next_%s_%d", query, currentPage),
 			Disabled: currentPage >= totalPages,
 		}
@@ -313,18 +276,17 @@ func createMediaSearchButtons(query string, currentPage, totalPages int) []disco
 func createTorrentSearchButtons(query string, currentPage, totalPages int, allTorrents []torbox.TorrentSearchResult) []discordgo.MessageComponent {
 	rows := []discordgo.MessageComponent{}
 
-	// Navigation buttons
 	if totalPages > 1 {
 		leftButton := discordgo.Button{
-			Label:    "⬅️",
-			Style:    discordgo.PrimaryButton,
+			Label:    "Previous",
+			Style:    discordgo.SecondaryButton,
 			CustomID: fmt.Sprintf("torrent_search_prev_%s_%d", query, currentPage),
 			Disabled: currentPage <= 1,
 		}
 
 		rightButton := discordgo.Button{
-			Label:    "➡️",
-			Style:    discordgo.PrimaryButton,
+			Label:    "Next",
+			Style:    discordgo.SecondaryButton,
 			CustomID: fmt.Sprintf("torrent_search_next_%s_%d", query, currentPage),
 			Disabled: currentPage >= totalPages,
 		}
@@ -334,7 +296,6 @@ func createTorrentSearchButtons(query string, currentPage, totalPages int, allTo
 		})
 	}
 
-	// Add torrent buttons for current page
 	start := (currentPage - 1) * torrentsPerPage
 	end := start + torrentsPerPage
 	if end > len(allTorrents) {
@@ -345,12 +306,8 @@ func createTorrentSearchButtons(query string, currentPage, totalPages int, allTo
 	for idx := start; idx < end && idx < start+3; idx++ {
 		torrent := allTorrents[idx]
 		label := fmt.Sprintf("Add #%d", idx+1)
-		
-		// Emoji based on cache status
 		if torrent.Cached != nil && *torrent.Cached {
-			label = "⚡ " + label
-		} else {
-			label = "📥 " + label
+			label = fmt.Sprintf("Add #%d (Cached)", idx+1)
 		}
 
 		button := discordgo.Button{
@@ -389,7 +346,7 @@ func (b *Bot) handleSearchButtons(s *discordgo.Session, i *discordgo.Interaction
 	}
 
 	searchType := parts[0] + "_" + parts[1] // "media_search" or "torrent_search"
-	direction := parts[2]                    // "prev" or "next"
+	direction := parts[2]                   // "prev" or "next"
 	query := parts[3]
 	currentPageStr := parts[4]
 	currentPage, err := strconv.Atoi(currentPageStr)
@@ -457,23 +414,23 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 
 	customID := i.MessageComponentData().CustomID
 	parts := strings.Split(customID, "_")
-	
+
 	if len(parts) < 3 {
 		log.Printf("Invalid custom ID format: %s", customID)
 		return
 	}
 
 	hash := parts[2]
-	
+
 	// Get magnet link (simplified - in production you'd store this)
 	magnetLink := fmt.Sprintf("magnet:?xt=urn:btih:%s", hash)
-	
+
 	resp, clientIndex, err := b.torboxClientPool.AddTorrentWithFallback(magnetLink, b.proxyServer.GetSetting("cache_only", "false") == "true")
-	
+
 	if err != nil {
 		if strings.Contains(err.Error(), "all API keys reached active limit") {
 			totalKeys := b.torboxClientPool.GetClientCount()
-			err = fmt.Errorf("⚠️ All API keys (%d/%d) reached download limit", totalKeys, totalKeys)
+			err = fmt.Errorf("All API keys (%d/%d) reached active download limit", totalKeys, totalKeys)
 		}
 		b.sendSearchError(s, i, err)
 		return
@@ -481,7 +438,7 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 
 	if !resp.Success {
 		if b.isDownloadNotCachedError(resp) {
-			err = fmt.Errorf("⚡ Torrent not cached. Enable full downloads in settings.")
+			err = fmt.Errorf("Torrent not cached. Disable cache-only mode to download uncached transfers.")
 			b.sendSearchError(s, i, err)
 		} else {
 			b.sendSearchError(s, i, fmt.Errorf("%s", resp.Detail))
@@ -498,22 +455,19 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 	torrentID := int(data["torrent_id"].(float64))
 	name, _ := data["name"].(string)
 
+	block := fmt.Sprintf(
+		"Status:   [● QUEUED]\nTarget:   %s\nID:       #%d\nHash:     %s\nRelay:    API Key #%d",
+		truncateString(name, 60),
+		torrentID,
+		shortHash(hash),
+		clientIndex+1,
+	)
+
 	embed := &discordgo.MessageEmbed{
-		Title:       "✅ Torrent Added!",
-		Description: fmt.Sprintf("**%s** has been added to your downloads.", name),
-		Color:       0x00ff00,
-		Fields: []*discordgo.MessageEmbedField{
-			{
-				Name:   "ID",
-				Value:  fmt.Sprintf("%d", torrentID),
-				Inline: true,
-			},
-			{
-				Name:   "API Key",
-				Value:  fmt.Sprintf("#%d", clientIndex+1),
-				Inline: true,
-			},
-		},
+		Title:       "relais · Torrent Added",
+		Description: fmt.Sprintf("```text\n%s\n```", block),
+		Color:       embedColorEmerald,
+		Footer:      &discordgo.MessageEmbedFooter{Text: "relais · TorBox Relay"},
 	}
 
 	s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
@@ -529,9 +483,10 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 
 func (b *Bot) sendSearchError(s *discordgo.Session, i *discordgo.InteractionCreate, err error) {
 	embed := &discordgo.MessageEmbed{
-		Title:       "❌ Error",
-		Description: err.Error(),
-		Color:       0xff0000,
+		Title:       "relais · Transfer Failed",
+		Description: fmt.Sprintf("```text\nStatus:   [▲ ERROR]\nDetail:   %s\n```", truncateString(err.Error(), 240)),
+		Color:       embedColorAmber,
+		Footer:      &discordgo.MessageEmbedFooter{Text: "relais · TorBox Relay"},
 	}
 
 	s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{

@@ -10,8 +10,8 @@ function renderHostersLayout(): string {
     <header class="dash-topbar">
       <div class="topbar-left">
         <a href="/dashboard" class="topbar-brand">
-          <img src="/icon.png" width="26" height="26" alt="Disbox">
-          <span class="topbar-brand-title">DISBOX</span>
+          <img src="/logo.svg" width="26" height="26" alt="relais">
+          <span class="topbar-brand-title">relais</span>
         </a>
       </div>
 

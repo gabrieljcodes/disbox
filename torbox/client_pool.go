@@ -47,8 +47,6 @@ func (p *ClientPool) GetCurrentClient() *Client {
 	return p.clients[p.currentIndex]
 }
 
-
-
 func (p *ClientPool) GetClientCount() int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -159,7 +157,7 @@ func (p *ClientPool) AddWebDownloadWithFallback(downloadLink string) (*APIRespon
 func (p *ClientPool) GetClient(index int) *Client {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	
+
 	if index < 0 || index >= len(p.clients) {
 		return p.clients[0]
 	}
@@ -170,11 +168,11 @@ func isActiveLimitError(resp *APIResponse) bool {
 	if resp == nil || resp.Success {
 		return false
 	}
-	
+
 	if resp.Error == "ACTIVE_LIMIT" {
 		return true
 	}
-	
+
 	if data, ok := resp.Data.(map[string]interface{}); ok {
 		if errorType, exists := data["error"]; exists {
 			if errorType == "ACTIVE_LIMIT" {
@@ -182,7 +180,7 @@ func isActiveLimitError(resp *APIResponse) bool {
 			}
 		}
 	}
-	
+
 	return false
 }
 
@@ -190,14 +188,14 @@ func isPlanLimitError(resp *APIResponse) bool {
 	if resp == nil || resp.Success {
 		return false
 	}
-	
+
 	detail := strings.ToLower(resp.Detail)
-	if strings.Contains(detail, "too large") || 
-	   strings.Contains(detail, "plan limit") || 
-	   strings.Contains(detail, "upgrade") {
+	if strings.Contains(detail, "too large") ||
+		strings.Contains(detail, "plan limit") ||
+		strings.Contains(detail, "upgrade") {
 		return true
 	}
-	
+
 	return false
 }
 

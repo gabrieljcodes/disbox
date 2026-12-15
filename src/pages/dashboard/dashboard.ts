@@ -1,4 +1,5 @@
-import { fetchMe, fetchUserProfile } from '../../api/me';
+import { fetchMe, fetchUserProfile, fetchRelayStatus, fetchUserCloud, fetchUserFtp } from '../../api/me';
+import { fetchQueueStatus } from '../../api/queue';
 import { initAnnouncements } from '../../components/announcements';
 import { Modal } from '../../components/modal';
 import { toastSuccess, toastError, toastInfo } from '../../components/toast';
@@ -23,6 +24,80 @@ import { renderLoginPage } from './layout/LoginPage';
 
 const TABS_ORDER = ['history', 'queue', 'add', 'search', 'api', 'admin'];
 
+async function refreshCloudExports() {
+  const section = document.getElementById('sidebar-cloud-exports-section');
+  const list = document.getElementById('cloud-exports-list');
+  if (!section || !list) return;
+
+  const [cloudRes, ftpRes] = await Promise.all([fetchUserCloud(), fetchUserFtp()]);
+  const connected: Array<{ label: string; state: string }> = [];
+
+  if (cloudRes.success && cloudRes.data) {
+    const c = cloudRes.data;
+    if (c.google) connected.push({ label: 'GOOGLE DRIVE', state: 'Connected' });
+    if (c.dropbox) connected.push({ label: 'DROPBOX', state: 'Connected' });
+    if (c.onedrive) connected.push({ label: 'ONEDRIVE', state: 'Connected' });
+    if (c.gofile) connected.push({ label: 'GOFILE', state: 'Connected' });
+    if (c.onefichier) connected.push({ label: '1FICHIER', state: 'Connected' });
+    if (c.pixeldrain) connected.push({ label: 'PIXELDRAIN', state: 'Connected' });
+  }
+
+  if (ftpRes.success && ftpRes.data && ftpRes.data.host && ftpRes.data.username) {
+    connected.push({ label: 'FTP', state: 'Active' });
+  }
+
+  if (connected.length === 0) {
+    section.style.display = 'none';
+    list.innerHTML = '';
+    return;
+  }
+
+  list.innerHTML = connected
+    .map(
+      (item) => `
+      <div class="cloud-export-chip">
+        <span class="cloud-dot connected"></span>
+        <span class="cloud-name">${item.label}</span>
+        <span class="cloud-sep">·</span>
+        <span class="cloud-state">${item.state}</span>
+      </div>
+    `
+    )
+    .join('');
+  section.style.display = 'flex';
+}
+
+async function hydrateSidebarTelemetry() {
+  // Relay health status
+  fetchRelayStatus().then((res) => {
+    const chip = document.getElementById('relay-status-chip');
+    const dot = document.getElementById('relay-status-dot');
+    const text = document.getElementById('relay-status-text');
+    const versionTag = document.getElementById('topbar-version-tag');
+
+    if (res.success && res.data) {
+      const { ok, version } = res.data;
+      if (chip) chip.classList.toggle('degraded', !ok);
+      if (dot) dot.classList.toggle('degraded', !ok);
+      if (text) text.textContent = ok ? 'TorBox Relay OK' : 'TorBox Keys Missing';
+      if (versionTag && version) versionTag.textContent = version;
+    }
+  });
+
+  // Render only configured cloud / FTP export providers
+  refreshCloudExports();
+
+  // Queue metric count
+  fetchQueueStatus().then((res) => {
+    if (res.success && res.data) {
+      const queuedEl = document.getElementById('metric-queued-downloads');
+      if (queuedEl) {
+        queuedEl.textContent = String(res.data.queued_jobs ?? 0);
+      }
+    }
+  });
+}
+
 async function initApp() {
   const app = document.getElementById('app');
   if (!app) return;
@@ -42,7 +117,6 @@ async function initApp() {
   // Check current session
   const meRes = await fetchMe();
   if (!meRes.success || !meRes.data) {
-    // Render clean standalone Login Page ONLY
     app.innerHTML = renderLoginPage(errorMessage);
     return;
   }
@@ -53,6 +127,10 @@ async function initApp() {
   app.innerHTML = renderDashboardApp();
 
   initAnnouncements('announcements-container');
+  hydrateSidebarTelemetry();
+  window.addEventListener('relais:exports-updated', () => {
+    refreshCloudExports();
+  });
 
   // Load user profile & default stream language
   fetchUserProfile().then((res) => {
@@ -71,7 +149,7 @@ async function initApp() {
   initRenameModal();
 
   // Tab switching logic
-  const tabButtons = document.querySelectorAll<HTMLButtonElement>('.tab-btn');
+  const tabButtons = document.querySelectorAll<HTMLButtonElement>('.tab-btn[data-tab]');
   tabButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const tabName = btn.getAttribute('data-tab');
@@ -111,6 +189,16 @@ async function initApp() {
 
     if (isEditing) return;
 
+    if (e.key === '/') {
+      const searchInput = document.getElementById('history-search') as HTMLInputElement | null;
+      if (searchInput) {
+        e.preventDefault();
+        switchTab('history');
+        searchInput.focus();
+      }
+      return;
+    }
+
     if (e.key >= '1' && e.key <= '6') {
       const idx = parseInt(e.key, 10) - 1;
       const tabName = TABS_ORDER[idx];
@@ -127,7 +215,7 @@ async function initApp() {
       if (currentTab === 'history') {
         e.preventDefault();
         loadHistory(true);
-        toastInfo('Refreshing downloads...');
+        toastInfo('Refreshing transfers...');
       } else if (currentTab === 'queue') {
         e.preventDefault();
         loadQueue();
@@ -157,14 +245,14 @@ async function initApp() {
 
       const isZip = zipCheckbox ? zipCheckbox.checked : true;
 
-      toastInfo(`Starting upload to ${provider}...`);
+      toastInfo(`Starting cloud export to ${provider}...`);
       cloudModal.close();
 
       const res = await sendToCloud(provider, token, undefined, isZip);
       if (res.success) {
-        toastSuccess(`Upload to ${provider} started successfully`);
+        toastSuccess(`Export to ${provider} started`);
       } else {
-        toastError(res.detail || res.error || `Failed to transfer to ${provider}`);
+        toastError(res.detail || res.error || `Failed to export to ${provider}`);
       }
     });
   });
@@ -177,12 +265,13 @@ if (document.readyState === 'loading') {
 }
 
 export function switchTab(tabName: string) {
-  const tabButtons = document.querySelectorAll<HTMLButtonElement>('.tab-btn');
+  const tabButtons = document.querySelectorAll<HTMLButtonElement>('.tab-btn[data-tab]');
   const tabPanels = document.querySelectorAll<HTMLElement>('.tab-panel');
 
   tabButtons.forEach((btn) => {
     const isActive = btn.getAttribute('data-tab') === tabName;
     btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
   });
 
   tabPanels.forEach((panel) => {
@@ -190,7 +279,6 @@ export function switchTab(tabName: string) {
     panel.classList.toggle('active', isTarget);
   });
 
-  // Trigger tab data refreshes
   if (tabName === 'history') loadHistory(false);
   else if (tabName === 'queue') loadQueue();
   else if (tabName === 'api') loadTokens();

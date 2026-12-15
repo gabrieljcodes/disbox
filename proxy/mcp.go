@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 
+	"relais/version"
+
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -51,10 +53,10 @@ func (s *Server) getMCPUserID(ctx context.Context) string {
 	if id, ok := ctx.Value(mcpUserKey).(string); ok && id != "" {
 		return s.resolveInternalUserID(id)
 	}
-	if envID := strings.TrimSpace(os.Getenv("DISBOX_USER_ID")); envID != "" {
+	if envID := strings.TrimSpace(os.Getenv("RELAIS_USER_ID")); envID != "" {
 		return s.resolveInternalUserID(envID)
 	}
-	if envKey := strings.TrimSpace(os.Getenv("DISBOX_API_KEY")); envKey != "" && s.store != nil && s.store.db != nil {
+	if envKey := strings.TrimSpace(os.Getenv("RELAIS_API_KEY")); envKey != "" && s.store != nil && s.store.db != nil {
 		if id, valid := s.store.GetAPIUser(envKey); valid && id != "" {
 			return id
 		}
@@ -68,7 +70,7 @@ func (s *Server) getMCPUserID(ctx context.Context) string {
 func mcpRequireUser(s *Server, ctx context.Context) (string, *mcp.CallToolResult) {
 	userID := s.getMCPUserID(ctx)
 	if userID == "" {
-		return "", mcp.NewToolResultError("Unauthorized: No authenticated user found for this MCP session. Provide a Bearer token, DISBOX_API_KEY, or DISBOX_USER_ID.")
+		return "", mcp.NewToolResultError("Unauthorized: No authenticated user found for this MCP session. Provide a Bearer token, RELAIS_API_KEY, or RELAIS_USER_ID.")
 	}
 	return userID, nil
 }
@@ -92,13 +94,13 @@ type mcpHistoryItem struct {
 	ETA           *int64   `json:"eta,omitempty"`
 }
 
-// NewMCPServer creates and configures the native Model Context Protocol (MCP) server for Disbox.
+// NewMCPServer creates and configures the native Model Context Protocol (MCP) server for relais.
 func (s *Server) NewMCPServer() *server.MCPServer {
-	mcpSrv := server.NewMCPServer("Disbox", "1.1.0", server.WithToolCapabilities(true))
+	mcpSrv := server.NewMCPServer("relais", version.Version, server.WithToolCapabilities(true))
 
-	// Tool 1: disbox_search_media
+	// Tool 1: relais_search_media
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_search_media",
+		mcp.NewTool("relais_search_media",
 			mcp.WithDescription("Search for movies, TV series, and anime torrents/streams across Cinemeta, TMDB, and AIOStreams indexers."),
 			mcp.WithString("query", mcp.Required(), mcp.Description("Title or ID (e.g. 'Inception', 'Breaking Bad', 'tmdb:27205', 'tt0111161')")),
 			mcp.WithString("type", mcp.Description("Media type: 'movie' (default), 'series', or 'anime'")),
@@ -144,9 +146,9 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 2: disbox_search_tmdb
+	// Tool 2: relais_search_tmdb
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_search_tmdb",
+		mcp.NewTool("relais_search_tmdb",
 			mcp.WithDescription("Search The Movie Database (TMDB) metadata catalog to resolve exact movie/series titles, IDs, summaries, and release years."),
 			mcp.WithString("query", mcp.Required(), mcp.Description("Title to search on TMDB")),
 			mcp.WithString("type", mcp.Description("Type: 'movie' (default) or 'series'")),
@@ -168,9 +170,9 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 3: disbox_search_anime
+	// Tool 3: relais_search_anime
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_search_anime",
+		mcp.NewTool("relais_search_anime",
 			mcp.WithDescription("Search AniList GraphQL catalog for anime series, movies, and metadata."),
 			mcp.WithString("query", mcp.Required(), mcp.Description("Anime title to search on AniList")),
 		),
@@ -190,9 +192,9 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 4: disbox_search_games
+	// Tool 4: relais_search_games
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_search_games",
+		mcp.NewTool("relais_search_games",
 			mcp.WithDescription("Search video game catalog for titles, genres, platforms, ratings, and release dates via IGDB and indexed sources."),
 			mcp.WithString("query", mcp.Required(), mcp.Description("Video game title to search (e.g. 'Cyberpunk 2077')")),
 		),
@@ -212,9 +214,9 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 5: disbox_get_game_downloads
+	// Tool 5: relais_get_game_downloads
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_get_game_downloads",
+		mcp.NewTool("relais_get_game_downloads",
 			mcp.WithDescription("Search for available game repack downloads and torrent magnets for a title across indexed Hydra sources and torrent scrapers."),
 			mcp.WithString("title", mcp.Required(), mcp.Description("Exact or partial game title (e.g. 'Elden Ring')")),
 			mcp.WithInteger("limit", mcp.Description("Maximum number of results to return (default 20, max 50)")),
@@ -246,10 +248,10 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 6: disbox_add_torrent
+	// Tool 6: relais_add_torrent
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_add_torrent",
-			mcp.WithDescription("Submit a magnet link or torrent URL to Disbox/TorBox to download and cache in the cloud."),
+		mcp.NewTool("relais_add_torrent",
+			mcp.WithDescription("Submit a magnet link or torrent URL to relais/TorBox to download and cache in the cloud."),
 			mcp.WithString("link", mcp.Required(), mcp.Description("The magnet link (magnet:?xt=...) or torrent URL")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -272,17 +274,17 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 				"success":  true,
 				"status":   "queued",
 				"queue_id": qd.ID,
-				"message":  "Torrent download queued successfully in Disbox.",
+				"message":  "Torrent download queued successfully in relais.",
 			}
 			data, _ := json.MarshalIndent(res, "", "  ")
 			return mcp.NewToolResultText(string(data)), nil
 		},
 	)
 
-	// Tool 7: disbox_add_webdl
+	// Tool 7: relais_add_webdl
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_add_webdl",
-			mcp.WithDescription("Submit a direct download URL (from supported debrid hosters like Rapidgator, Mega, Gofile, etc.) to Disbox/TorBox."),
+		mcp.NewTool("relais_add_webdl",
+			mcp.WithDescription("Submit a direct download URL (from supported debrid hosters like Rapidgator, Mega, Gofile, etc.) to relais/TorBox."),
 			mcp.WithString("link", mcp.Required(), mcp.Description("Direct download URL to download via TorBox debrid")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -305,17 +307,17 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 				"success":  true,
 				"status":   "queued",
 				"queue_id": qd.ID,
-				"message":  "Web download queued successfully in Disbox.",
+				"message":  "Web download queued successfully in relais.",
 			}
 			data, _ := json.MarshalIndent(res, "", "  ")
 			return mcp.NewToolResultText(string(data)), nil
 		},
 	)
 
-	// Tool 8: disbox_get_history
+	// Tool 8: relais_get_history
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_get_history",
-			mcp.WithDescription("List your completed and active downloads from Disbox, including direct proxy URLs, viewer URLs, sizes, and live download progress."),
+		mcp.NewTool("relais_get_history",
+			mcp.WithDescription("List your completed and active downloads from relais, including direct proxy URLs, viewer URLs, sizes, and live download progress."),
 			mcp.WithInteger("limit", mcp.Description("Maximum number of items to return (default 20, max 100)")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -359,10 +361,10 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 9: disbox_get_queue
+	// Tool 9: relais_get_queue
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_get_queue",
-			mcp.WithDescription("Check the current Disbox download queue status, TorBox slot capacity, active downloads, and queued items."),
+		mcp.NewTool("relais_get_queue",
+			mcp.WithDescription("Check the current relais download queue status, TorBox slot capacity, active downloads, and queued items."),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			userID, errRes := mcpRequireUser(s, ctx)
@@ -400,11 +402,11 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 10: disbox_get_download_files
+	// Tool 10: relais_get_download_files
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_get_download_files",
+		mcp.NewTool("relais_get_download_files",
 			mcp.WithDescription("List individual files inside a download (useful to inspect multi-file torrents and obtain specific file_id values or per-file stream/download links)."),
-			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from disbox_get_history")),
+			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from relais_get_history")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			userID, errRes := mcpRequireUser(s, ctx)
@@ -481,11 +483,11 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 11: disbox_remove_download
+	// Tool 11: relais_remove_download
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_remove_download",
-			mcp.WithDescription("Remove a download from Disbox history and revoke its proxy link (also deletes it from TorBox when remove_from_torbox_on_delete is enabled)."),
-			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from disbox_get_history to remove")),
+		mcp.NewTool("relais_remove_download",
+			mcp.WithDescription("Remove a download from relais history and revoke its proxy link (also deletes it from TorBox when remove_from_torbox_on_delete is enabled)."),
+			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from relais_get_history to remove")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			userID, errRes := mcpRequireUser(s, ctx)
@@ -512,10 +514,10 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 12: disbox_get_hosters
+	// Tool 12: relais_get_hosters
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_get_hosters",
-			mcp.WithDescription("List supported direct-download file hosters (for disbox_add_webdl) and their current online status on TorBox."),
+		mcp.NewTool("relais_get_hosters",
+			mcp.WithDescription("List supported direct-download file hosters (for relais_add_webdl) and their current online status on TorBox."),
 			mcp.WithBoolean("only_online", mcp.Description("If true, return only currently online hosters")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -547,12 +549,12 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 13: disbox_send_ftp
+	// Tool 13: relais_send_ftp
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_send_ftp",
-			mcp.WithDescription("Stream a completed download from Disbox directly to your configured FTP server (e.g. NAS, Seedbox, or media center)."),
+		mcp.NewTool("relais_send_ftp",
+			mcp.WithDescription("Stream a completed download from relais directly to your configured FTP server (e.g. NAS, Seedbox, or media center)."),
 			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from history to send")),
-			mcp.WithInteger("file_id", mcp.Description("Optional specific file ID inside a torrent (discover via disbox_get_download_files)")),
+			mcp.WithInteger("file_id", mcp.Description("Optional specific file ID inside a torrent (discover via relais_get_download_files)")),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			userID, errRes := mcpRequireUser(s, ctx)
@@ -583,10 +585,10 @@ func (s *Server) NewMCPServer() *server.MCPServer {
 		},
 	)
 
-	// Tool 14: disbox_send_cloud
+	// Tool 14: relais_send_cloud
 	mcpSrv.AddTool(
-		mcp.NewTool("disbox_send_cloud",
-			mcp.WithDescription("Upload a completed download from Disbox to one of your configured cloud storage providers (Google Drive, Dropbox, OneDrive, Gofile, 1fichier, Pixeldrain)."),
+		mcp.NewTool("relais_send_cloud",
+			mcp.WithDescription("Upload a completed download from relais to one of your configured cloud storage providers (Google Drive, Dropbox, OneDrive, Gofile, 1fichier, Pixeldrain)."),
 			mcp.WithString("token", mcp.Required(), mcp.Description("The download token from history")),
 			mcp.WithString("provider", mcp.Required(), mcp.Description("Target provider: 'googledrive', 'dropbox', 'onedrive', 'gofile', '1fichier', or 'pixeldrain'")),
 			mcp.WithInteger("file_id", mcp.Description("Optional specific file ID inside a multi-file download")),
@@ -633,7 +635,7 @@ func (s *Server) authenticateMCPRequest(w http.ResponseWriter, r *http.Request) 
 		return "", false
 	}
 
-	if cookie, err := r.Cookie("disbox_session"); err == nil {
+	if cookie, err := r.Cookie("relais_session"); err == nil {
 		if id, _, _, valid := s.store.GetSessionUser(cookie.Value); valid {
 			return id, true
 		}
@@ -660,17 +662,28 @@ func (s *Server) authenticateMCPRequest(w http.ResponseWriter, r *http.Request) 
 	return "", false
 }
 
-// RegisterMCPRoutes registers Streamable HTTP (/v1/mcp) and legacy SSE (/v1/mcp/sse, /v1/mcp/message) MCP endpoints on the HTTP router.
+// RegisterMCPRoutes registers Streamable HTTP (/api/v1/mcp, /v1/mcp) and legacy SSE (/api/v1/mcp/sse, /v1/mcp/sse) MCP endpoints on the HTTP router.
 func (s *Server) RegisterMCPRoutes(mux *http.ServeMux) {
 	mcpSrv := s.NewMCPServer()
 
-	streamSrv := server.NewStreamableHTTPServer(
+	streamSrvAPI := server.NewStreamableHTTPServer(
+		mcpSrv,
+		server.WithEndpointPath("/api/v1/mcp"),
+		server.WithDisableLocalhostProtection(true),
+	)
+	streamSrvLegacy := server.NewStreamableHTTPServer(
 		mcpSrv,
 		server.WithEndpointPath("/v1/mcp"),
 		server.WithDisableLocalhostProtection(true),
 	)
 
-	sseSrv := server.NewSSEServer(
+	sseSrvAPI := server.NewSSEServer(
+		mcpSrv,
+		server.WithSSEEndpoint("/api/v1/mcp/sse"),
+		server.WithMessageEndpoint("/api/v1/mcp/message"),
+		server.WithAppendQueryToMessageEndpoint(),
+	)
+	sseSrvLegacy := server.NewSSEServer(
 		mcpSrv,
 		server.WithSSEEndpoint("/v1/mcp/sse"),
 		server.WithMessageEndpoint("/v1/mcp/message"),
@@ -688,13 +701,16 @@ func (s *Server) RegisterMCPRoutes(mux *http.ServeMux) {
 		})
 	}
 
-	mux.Handle("/v1/mcp", authWrap(streamSrv))
-	mux.Handle("/v1/mcp/sse", authWrap(sseSrv.SSEHandler()))
-	mux.Handle("/v1/mcp/message", authWrap(sseSrv.MessageHandler()))
-	log.Println("🔌 Model Context Protocol (MCP) server registered at /v1/mcp (Streamable HTTP) and /v1/mcp/sse (SSE)")
+	mux.Handle("/api/v1/mcp", authWrap(streamSrvAPI))
+	mux.Handle("/api/v1/mcp/sse", authWrap(sseSrvAPI.SSEHandler()))
+	mux.Handle("/api/v1/mcp/message", authWrap(sseSrvAPI.MessageHandler()))
+	mux.Handle("/v1/mcp", authWrap(streamSrvLegacy))
+	mux.Handle("/v1/mcp/sse", authWrap(sseSrvLegacy.SSEHandler()))
+	mux.Handle("/v1/mcp/message", authWrap(sseSrvLegacy.MessageHandler()))
+	log.Println("Model Context Protocol (MCP) server registered at /api/v1/mcp (Streamable HTTP) and /api/v1/mcp/sse (SSE)")
 }
 
-// ServeMCPStdio runs the Disbox native MCP server over Standard I/O (stdio) for local agents (Claude Desktop, Cursor, Antigravity).
+// ServeMCPStdio runs the relais native MCP server over Standard I/O (stdio) for local agents (Claude Desktop, Cursor, Antigravity).
 func (s *Server) ServeMCPStdio(defaultUserID string) error {
 	mcpSrv := s.NewMCPServer()
 
@@ -705,6 +721,6 @@ func (s *Server) ServeMCPStdio(defaultUserID string) error {
 		}))
 	}
 
-	log.Println("🔌 Disbox MCP server listening on stdio...")
+	log.Println("🔌 relais MCP server listening on stdio...")
 	return server.ServeStdio(mcpSrv, opts...)
 }

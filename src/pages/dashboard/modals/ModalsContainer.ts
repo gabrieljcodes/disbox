@@ -269,7 +269,7 @@ export function renderModals(): string {
               </div>
               <div class="cloud-provider-details">
                 <span class="cloud-provider-title">Dropbox</span>
-                <span class="cloud-provider-desc">Apps / Disbox Sync</span>
+                <span class="cloud-provider-desc">Apps / relais Sync</span>
               </div>
               <div class="cloud-provider-arrow">
                 ${icon('chevronRight', 14)}
@@ -377,7 +377,7 @@ export function renderModals(): string {
           </div>
 
           <div id="speedtest-sub" class="mb-md" style="font-size: 13px; color: var(--text-muted);">
-            Measuring download throughput from Disbox server...
+            Measuring download throughput from relais server...
           </div>
 
           <div class="progress-track mb-md" id="speedtest-progress-track" style="height: 6px;">

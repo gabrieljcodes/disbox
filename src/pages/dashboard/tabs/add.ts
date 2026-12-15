@@ -59,7 +59,7 @@ export function initAddTab(onSuccessSwitchToHistory: () => void) {
 
     if (btnSubmitLinkText) {
       if (analysis.type === 'torrent') {
-        btnSubmitLinkText.textContent = 'Add Torrent to Disbox';
+        btnSubmitLinkText.textContent = 'Add Torrent to relais';
       } else if (analysis.type === 'webdl') {
         btnSubmitLinkText.textContent = 'Download via TorBox';
       } else if (analysis.type === 'multi') {
@@ -97,7 +97,7 @@ export function initAddTab(onSuccessSwitchToHistory: () => void) {
         ? `magnet:?xt=urn:btih:${line}`
         : line;
 
-      toastInfo(isTorrent ? 'Submitting torrent to Disbox...' : 'Submitting direct download...');
+      toastInfo(isTorrent ? 'Submitting torrent to relais...' : 'Submitting direct download...');
       const res = isTorrent ? await addTorrent(targetLink) : await addWebdl(targetLink);
 
       if (btnSubmitLink) btnSubmitLink.disabled = false;

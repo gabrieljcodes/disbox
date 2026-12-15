@@ -490,4 +490,3 @@ func setCachedSearch(key string, results []TorrentSearchResult, ttl time.Duratio
 		expiresAt: time.Now().Add(ttl),
 	}
 }
-

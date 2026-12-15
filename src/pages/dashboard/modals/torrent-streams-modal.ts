@@ -34,7 +34,7 @@ export function initTorrentStreamsModal(onSuccessSwitch: () => void) {
   filterQuality?.addEventListener('change', () => filterAndRenderStreams());
   filterLang?.addEventListener('change', () => {
     if (filterLang) {
-      localStorage.setItem('disbox_stream_lang', filterLang.value);
+      localStorage.setItem('relais_stream_lang', filterLang.value);
     }
     filterAndRenderStreams();
   });
@@ -63,7 +63,7 @@ export function initTorrentStreamsModal(onSuccessSwitch: () => void) {
     const magnet = target.getAttribute('data-stream-magnet') || '';
     if (!magnet) return;
 
-    toastInfo('Adding stream to Disbox...');
+    toastInfo('Adding stream to relais...');
     streamsModal?.close();
 
     const res = await addTorrent(magnet);
@@ -96,7 +96,7 @@ export async function openStreamsModalForMedia(
   }
 
   // Set initial filters based on user preference or admin default
-  const savedLang = localStorage.getItem('disbox_stream_lang') || defaultStreamLang || 'all';
+  const savedLang = localStorage.getItem('relais_stream_lang') || defaultStreamLang || 'all';
   const filterQuery = document.getElementById('streams-filter-query') as HTMLInputElement | null;
   const filterQuality = document.getElementById('streams-filter-quality') as HTMLSelectElement | null;
   const filterLang = document.getElementById('streams-filter-lang') as HTMLSelectElement | null;

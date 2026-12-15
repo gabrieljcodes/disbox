@@ -10,16 +10,29 @@ import (
 )
 
 type Config struct {
-	DiscordBotToken      string
-	DiscordClientID      string
-	DiscordClientSecret  string
-	AdminUsers           []string
-	ProxyBaseURL         string
-	ProxyPort            string
-	AdminAPIEnabled      bool
-	ProxyMode            bool
-	DatabaseURL          string
-	EncryptionKey        string
+	DiscordBotToken     string
+	DiscordClientID     string
+	DiscordClientSecret string
+	AdminUsers          []string
+	ProxyBaseURL        string
+	ProxyPort           string
+	AdminAPIEnabled     bool
+	ProxyMode           bool
+	DatabaseURL         string
+	EncryptionKey       string
+}
+
+func getEnvWithFallback(primary, fallback string) string {
+	if val := strings.TrimSpace(os.Getenv(primary)); val != "" {
+		return val
+	}
+	if fallback != "" {
+		if val := strings.TrimSpace(os.Getenv(fallback)); val != "" {
+			log.Printf("[config] Notice: using fallback env %s (prefer %s)", fallback, primary)
+			return val
+		}
+	}
+	return ""
 }
 
 func LoadConfig() (*Config, error) {
@@ -27,51 +40,56 @@ func LoadConfig() (*Config, error) {
 		log.Println("No .env file found, using environment variables")
 	}
 
-	proxyPort := os.Getenv("PROXY_PORT")
-	if proxyPort == "" {
-		proxyPort = "8080"
+	port := getEnvWithFallback("RELAIS_PORT", "PROXY_PORT")
+	if port == "" {
+		port = "8080"
 	}
 
-	proxyBaseURL := os.Getenv("PROXY_BASE_URL")
-	if proxyBaseURL == "" {
-		proxyBaseURL = "http://localhost:" + proxyPort
+	baseURL := getEnvWithFallback("RELAIS_BASE_URL", "PROXY_BASE_URL")
+	if baseURL == "" {
+		baseURL = "http://localhost:" + port
 	}
+
+	databaseURL := getEnvWithFallback("RELAIS_DATABASE_URL", "DATABASE_URL")
+	if databaseURL == "" {
+		databaseURL = "data/relais.db"
+	}
+
+	adminAPI := getEnvWithFallback("RELAIS_ADMIN_API_ENABLED", "ADMIN_API_ENABLED")
+	proxyMode := getEnvWithFallback("RELAIS_PROXY_MODE", "PROXY_MODE")
 
 	cfg := &Config{
-		DiscordBotToken:     os.Getenv("DISCORD_BOT_TOKEN"),
-		DiscordClientID:     os.Getenv("DISCORD_CLIENT_ID"),
-		DiscordClientSecret: os.Getenv("DISCORD_CLIENT_SECRET"),
-		AdminUsers:          parseEnvList("ADMIN_USERS"),
-		ProxyBaseURL:        proxyBaseURL,
-		ProxyPort:           proxyPort,
-		AdminAPIEnabled:     strings.ToLower(os.Getenv("ADMIN_API_ENABLED")) != "false",
-		ProxyMode:           strings.ToLower(os.Getenv("PROXY_MODE")) != "false",
-		DatabaseURL:         os.Getenv("DATABASE_URL"),
-		EncryptionKey:       os.Getenv("ENCRYPTION_KEY"),
-	}
-
-	if cfg.DatabaseURL == "" {
-		log.Fatal("DATABASE_URL is not set")
+		DiscordBotToken:     getEnvWithFallback("RELAIS_BOT_TOKEN", "DISCORD_BOT_TOKEN"),
+		DiscordClientID:     getEnvWithFallback("RELAIS_DISCORD_CLIENT_ID", "DISCORD_CLIENT_ID"),
+		DiscordClientSecret: getEnvWithFallback("RELAIS_DISCORD_CLIENT_SECRET", "DISCORD_CLIENT_SECRET"),
+		AdminUsers:          parseEnvList("RELAIS_ADMIN_USERS", "ADMIN_USERS"),
+		ProxyBaseURL:        baseURL,
+		ProxyPort:           port,
+		AdminAPIEnabled:     strings.ToLower(adminAPI) != "false",
+		ProxyMode:           strings.ToLower(proxyMode) != "false",
+		DatabaseURL:         databaseURL,
+		EncryptionKey:       getEnvWithFallback("RELAIS_ENCRYPTION_KEY", "ENCRYPTION_KEY"),
 	}
 
 	if cfg.DiscordBotToken == "" {
-		log.Fatal("DISCORD_BOT_TOKEN is not set")
+		log.Fatal("RELAIS_BOT_TOKEN (or DISCORD_BOT_TOKEN) is not set")
 	}
 
-	log.Printf("Proxy server will listen on port %s", cfg.ProxyPort)
-	log.Printf("Proxy base URL: %s", cfg.ProxyBaseURL)
+	log.Printf("relais HTTP server listening on port %s", cfg.ProxyPort)
+	log.Printf("relais base URL: %s", cfg.ProxyBaseURL)
+	log.Printf("relais database: %s", cfg.DatabaseURL)
 	if cfg.DiscordClientID != "" && cfg.DiscordClientSecret != "" {
-		log.Println("🌐 Web Dashboard enabled (Discord OAuth2 configured)")
+		log.Println("Web Dashboard enabled (Discord OAuth2 configured)")
 	} else {
-		log.Println("ℹ️  Web Dashboard disabled (set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET to enable)")
+		log.Println("Web Dashboard disabled (set RELAIS_DISCORD_CLIENT_ID and RELAIS_DISCORD_CLIENT_SECRET to enable)")
 	}
 
 	return cfg, nil
 }
 
-func parseEnvList(envKey string) []string {
+func parseEnvList(primary, fallback string) []string {
 	var items []string
-	envVal := os.Getenv(envKey)
+	envVal := getEnvWithFallback(primary, fallback)
 	if envVal == "" {
 		return items
 	}

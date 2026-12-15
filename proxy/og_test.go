@@ -20,7 +20,7 @@ func TestGenerateOGImage(t *testing.T) {
 			itemType: "Zip",
 		},
 		{
-			name:     "Super.Long.Movie.Title.2026.1080p.WEBRip.x264.AAC5.1-[DisboxGroup].mkv",
+			name:     "Super.Long.Movie.Title.2026.1080p.WEBRip.x264.AAC5.1-[RelaisGroup].mkv",
 			size:     "8.45 GB",
 			hash:     "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
 			itemType: "Video",

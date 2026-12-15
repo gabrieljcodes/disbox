@@ -65,19 +65,19 @@ type TorrentInfo struct {
 	ID               int           `json:"id"`
 	Hash             string        `json:"hash"`
 	Name             string        `json:"name"`
-	Size             int64   `json:"size"`
-	Progress         float64 `json:"progress"`
-	DownloadSpeed    int64   `json:"download_speed"`
-	UploadSpeed      int64   `json:"upload_speed"`
-	Seeds            int     `json:"seeds"`
-	Peers            int     `json:"peers"`
-	DownloadState    string  `json:"download_state"`
-	Downloaded       int64   `json:"downloaded"`
-	Uploaded         int64   `json:"uploaded"`
-	Ratio            float64 `json:"ratio"`
-	DownloadPresent  bool    `json:"download_present"`
-	DownloadFinished bool    `json:"download_finished"`
-	Active           bool    `json:"active"`
+	Size             int64         `json:"size"`
+	Progress         float64       `json:"progress"`
+	DownloadSpeed    int64         `json:"download_speed"`
+	UploadSpeed      int64         `json:"upload_speed"`
+	Seeds            int           `json:"seeds"`
+	Peers            int           `json:"peers"`
+	DownloadState    string        `json:"download_state"`
+	Downloaded       int64         `json:"downloaded"`
+	Uploaded         int64         `json:"uploaded"`
+	Ratio            float64       `json:"ratio"`
+	DownloadPresent  bool          `json:"download_present"`
+	DownloadFinished bool          `json:"download_finished"`
+	Active           bool          `json:"active"`
 	CreatedAt        string        `json:"created_at"`
 	UpdatedAt        string        `json:"updated_at"`
 	Files            []TorrentFile `json:"files"`
@@ -100,7 +100,7 @@ type WebDownloadInfo struct {
 }
 
 type UserInfo struct {
-	Plan                     int `json:"plan"`
+	Plan                      int `json:"plan"`
 	AdditionalConcurrentSlots int `json:"additional_concurrent_slots"`
 }
 
@@ -137,26 +137,25 @@ func (u *UserInfo) TotalSlots() int {
 	return PlanActiveLimit(u.Plan) + u.AdditionalConcurrentSlots
 }
 
-
 // AddTorrent adds a torrent via magnet link with seed parameter set to 3 (no seeding)
 func (c *Client) AddTorrent(magnetLink string, cacheOnly bool) (*APIResponse, error) {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	
+
 	if err := writer.WriteField("magnet", magnetLink); err != nil {
 		return nil, fmt.Errorf("failed to write magnet link to form: %w", err)
 	}
-	
+
 	if err := writer.WriteField("seed", "3"); err != nil {
 		return nil, fmt.Errorf("failed to write seed parameter to form: %w", err)
 	}
-	
+
 	if cacheOnly {
 		if err := writer.WriteField("add_only_if_cached", "true"); err != nil {
 			return nil, fmt.Errorf("failed to write add_only_if_cached parameter to form: %w", err)
 		}
 	}
-	
+
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("failed to close multipart writer: %w", err)
 	}
@@ -176,26 +175,26 @@ func (c *Client) AddTorrent(magnetLink string, cacheOnly bool) (*APIResponse, er
 func (c *Client) AddTorrentFile(fileData []byte, fileName string, cacheOnly bool) (*APIResponse, error) {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	
+
 	part, err := writer.CreateFormFile("file", fileName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create form file: %w", err)
 	}
-	
+
 	if _, err := part.Write(fileData); err != nil {
 		return nil, fmt.Errorf("failed to write file data: %w", err)
 	}
-	
+
 	if err := writer.WriteField("seed", "3"); err != nil {
 		return nil, fmt.Errorf("failed to write seed parameter to form: %w", err)
 	}
-	
+
 	if cacheOnly {
 		if err := writer.WriteField("add_only_if_cached", "true"); err != nil {
 			return nil, fmt.Errorf("failed to write add_only_if_cached parameter to form: %w", err)
 		}
 	}
-	
+
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("failed to close multipart writer: %w", err)
 	}
@@ -225,7 +224,7 @@ func (c *Client) MagnetToFile(magnet string) (*http.Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
-	
+
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
@@ -264,7 +263,7 @@ func (c *Client) ControlTorrent(torrentID int, operation string, all bool) (*API
 	if !all {
 		payload["torrent_id"] = torrentID
 	}
-	
+
 	bodyBytes, _ := json.Marshal(payload)
 	req, err := http.NewRequest("POST", fmt.Sprintf("%s/torrents/controltorrent", apiBaseURL), bytes.NewBuffer(bodyBytes))
 	if err != nil {
@@ -306,7 +305,7 @@ func (c *Client) ControlWebDownload(webdlID int, operation string, all bool) (*A
 	if !all {
 		payload["webdl_id"] = webdlID
 	}
-	
+
 	bodyBytes, _ := json.Marshal(payload)
 	req, err := http.NewRequest("POST", fmt.Sprintf("%s/webdl/controlwebdownload", apiBaseURL), bytes.NewBuffer(bodyBytes))
 	if err != nil {
@@ -515,7 +514,7 @@ func (c *Client) GetPermalink(downloadType string, id int, fileID int, userIP st
 		endpoint = "webdl/requestdl"
 		idParam = "web_id"
 	}
-	
+
 	urlStr := fmt.Sprintf("%s/%s?token=%s&%s=%d&redirect=true&append_name=true", apiBaseURL, endpoint, c.apiKey, idParam, id)
 	if fileID >= 0 {
 		urlStr += fmt.Sprintf("&file_id=%d", fileID)
@@ -530,7 +529,7 @@ func (c *Client) GetPermalink(downloadType string, id int, fileID int, userIP st
 
 func (c *Client) doRequest(req *http.Request) (*APIResponse, error) {
 	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Disbox/1.0")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 relais/1.0")
 	}
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json")

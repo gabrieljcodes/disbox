@@ -11,13 +11,15 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"relais/torbox"
+	"relais/version"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"torbox-discord-bot/torbox"
 )
+
 // ─── JSON Response Helpers ───
 
 type apiResponse struct {
@@ -42,7 +44,36 @@ func generateAPIToken() string {
 	if _, err := rand.Read(b); err != nil {
 		return fmt.Sprintf("%d", time.Now().UnixNano())
 	}
-	return "dbx_" + hex.EncodeToString(b)
+	return "rls_" + hex.EncodeToString(b)
+}
+
+func (s *Server) handleRelayStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
+
+	keyCount := 0
+	if s.clientPool != nil {
+		keyCount = s.clientPool.GetClientCount()
+	}
+	dbEngine := "postgresql"
+	if s.store != nil && s.store.IsSQLite() {
+		dbEngine = "sqlite"
+	}
+	cacheOnly := false
+	if s.store != nil {
+		cacheOnly = s.store.GetSetting("cache_only", "false") == "true"
+	}
+
+	jsonOK(w, map[string]interface{}{
+		"ok":          keyCount > 0,
+		"service":     "relais",
+		"version":     version.Version,
+		"active_keys": keyCount,
+		"cache_only":  cacheOnly,
+		"database":    dbEngine,
+	})
 }
 
 // ─── Unified Handlers (session + token auth via resolveUser) ───
@@ -462,7 +493,7 @@ func (s *Server) handleAddTorrentFile(w http.ResponseWriter, r *http.Request) {
 	cacheOnly := s.store.GetSetting("cache_only", "false") == "true"
 
 	qd := &QueuedDownload{
-		userID: userID,
+		userID:    userID,
 		Username:  username,
 		Avatar:    avatar,
 		Type:      "torrent_file",
@@ -999,8 +1030,6 @@ func (s *Server) SendDownloadToFTP(userID, token string, fileID *int) error {
 	return nil
 }
 
-
-
 // ─── Hosters ───
 
 func (s *Server) getAggregatedHosters() ([]torbox.HosterInfo, error) {
@@ -1120,12 +1149,24 @@ func (s *Server) handleUserCloud(w http.ResponseWriter, r *http.Request) {
 		}
 
 		existing, _ := s.store.GetCloudConfig(userID)
-		if req.Google == "" || isSecretMasked(req.Google) { req.Google = existing.Google }
-		if req.Dropbox == "" || isSecretMasked(req.Dropbox) { req.Dropbox = existing.Dropbox }
-		if req.OneDrive == "" || isSecretMasked(req.OneDrive) { req.OneDrive = existing.OneDrive }
-		if req.Gofile == "" || isSecretMasked(req.Gofile) { req.Gofile = existing.Gofile }
-		if req.Onefichier == "" || isSecretMasked(req.Onefichier) { req.Onefichier = existing.Onefichier }
-		if req.Pixeldrain == "" || isSecretMasked(req.Pixeldrain) { req.Pixeldrain = existing.Pixeldrain }
+		if req.Google == "" || isSecretMasked(req.Google) {
+			req.Google = existing.Google
+		}
+		if req.Dropbox == "" || isSecretMasked(req.Dropbox) {
+			req.Dropbox = existing.Dropbox
+		}
+		if req.OneDrive == "" || isSecretMasked(req.OneDrive) {
+			req.OneDrive = existing.OneDrive
+		}
+		if req.Gofile == "" || isSecretMasked(req.Gofile) {
+			req.Gofile = existing.Gofile
+		}
+		if req.Onefichier == "" || isSecretMasked(req.Onefichier) {
+			req.Onefichier = existing.Onefichier
+		}
+		if req.Pixeldrain == "" || isSecretMasked(req.Pixeldrain) {
+			req.Pixeldrain = existing.Pixeldrain
+		}
 
 		if err := s.store.SaveCloudConfig(userID, req); err != nil {
 			jsonError(w, http.StatusInternalServerError, "Failed to save cloud config")
@@ -1285,7 +1326,8 @@ func (s *Server) handleIntegration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	provider := strings.TrimPrefix(r.URL.Path, "/v1/integration/")
+	provider := strings.TrimPrefix(r.URL.Path, "/api/v1/relay/integration/")
+	provider = strings.TrimPrefix(provider, "/v1/integration/")
 
 	var req map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1590,7 +1632,7 @@ func (s *Server) handleAdminAccessCheck(w http.ResponseWriter, r *http.Request) 
 	accessType := s.store.GetAccessType(targetID)
 	jsonOK(w, map[string]interface{}{
 		"user_id": targetID,
-		"status":     accessType,
+		"status":  accessType,
 	})
 }
 
@@ -1635,7 +1677,7 @@ func (s *Server) handleAdminAccessAdd(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		UserID string `json:"user_id"`
-		Type      string `json:"type"`
+		Type   string `json:"type"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UserID == "" || (req.Type != "whitelist" && req.Type != "blacklist") {
 		jsonError(w, http.StatusBadRequest, "Invalid payload. Required: user_id, type (whitelist or blacklist)")
@@ -1733,14 +1775,14 @@ func (s *Server) handleAdminUserProfile(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"user_id":       targetDiscordID,
-		"username": username,
-		"avatar":   avatar,
-		"access_type":      accessType,
-		"total_downloads":  totalDownloads,
-		"total_size":       totalSize,
-		"monthly_size":     s.store.GetUserMonthlySize(targetDiscordID),
-		"history":          history,
+		"user_id":         targetDiscordID,
+		"username":        username,
+		"avatar":          avatar,
+		"access_type":     accessType,
+		"total_downloads": totalDownloads,
+		"total_size":      totalSize,
+		"monthly_size":    s.store.GetUserMonthlySize(targetDiscordID),
+		"history":         history,
 	})
 }
 
@@ -1924,10 +1966,10 @@ func (s *Server) handleAdminSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		"aiostreams_url": true, "aiostreams_uuid": true, "aiostreams_password": true,
 		"tmdb_api_key": true, "search_default_language": true,
 		"igdb_client_id": true, "igdb_client_secret": true, "game_sources": true,
-		"flaresolverr_url": true,
+		"flaresolverr_url":             true,
 		"remove_from_torbox_on_delete": true, "max_concurrent_per_user": true,
 		"stale_download_timeout_hours": true,
-		"whitelist_guild_roles": true,
+		"whitelist_guild_roles":        true,
 	}
 
 	if !allowedKeys[req.Key] {
@@ -2167,7 +2209,7 @@ func (s *Server) handleQueueItems(w http.ResponseWriter, r *http.Request) {
 
 	items := s.downloadManager.GetQueueItems(filterID)
 	ftpItems := s.ftpManager.GetQueueItems(filterID)
-	
+
 	// Merge ftp items to the end of the queue
 	for _, fItem := range ftpItems {
 		fItem.Position = len(items) + 1

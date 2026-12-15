@@ -9,25 +9,25 @@ import (
 
 // Metadata structures
 type MetadataInfo struct {
-	GlobalID     string              `json:"globalID"`
-	ID           string              `json:"id"`
-	Title        string              `json:"title"`
-	Titles       []string            `json:"titles"`
-	Link         string              `json:"link"`
-	Description  string              `json:"description"`
-	Genres       []string            `json:"genres"`
-	MediaType    string              `json:"mediaType"`
-	Rating       float64             `json:"rating"`
-	Languages    []string            `json:"languages"`
-	ContentRating string             `json:"contentRating"`
-	Actors       []string            `json:"actors"`
-	Image        string              `json:"image"`
-	Backdrop     string              `json:"backdrop"`
-	Type         string              `json:"type"`
-	ReleasedDate string              `json:"releasedDate"`
-	Runtime      string              `json:"runtime"`
-	ReleaseYears interface{}         `json:"releaseYears"` // Can be int or string
-	Trailer      TrailerInfo         `json:"trailer"`
+	GlobalID      string      `json:"globalID"`
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Titles        []string    `json:"titles"`
+	Link          string      `json:"link"`
+	Description   string      `json:"description"`
+	Genres        []string    `json:"genres"`
+	MediaType     string      `json:"mediaType"`
+	Rating        float64     `json:"rating"`
+	Languages     []string    `json:"languages"`
+	ContentRating string      `json:"contentRating"`
+	Actors        []string    `json:"actors"`
+	Image         string      `json:"image"`
+	Backdrop      string      `json:"backdrop"`
+	Type          string      `json:"type"`
+	ReleasedDate  string      `json:"releasedDate"`
+	Runtime       string      `json:"runtime"`
+	ReleaseYears  interface{} `json:"releaseYears"` // Can be int or string
+	Trailer       TrailerInfo `json:"trailer"`
 }
 
 type TrailerInfo struct {
@@ -74,9 +74,9 @@ func (c *Client) SearchMetadata(query string) ([]MetadataInfo, error) {
 	defer resp.Body.Close()
 
 	var apiResp struct {
-		Success bool            `json:"success"`
-		Message string          `json:"message"`
-		Data    []MetadataInfo  `json:"data"`
+		Success bool           `json:"success"`
+		Message string         `json:"message"`
+		Data    []MetadataInfo `json:"data"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&apiResp); err != nil {
@@ -109,7 +109,7 @@ func (c *Client) executeSearchRequest(url string, checkCache bool) (*TorrentSear
 	defer resp.Body.Close()
 
 	bodyBytes, _ := io.ReadAll(resp.Body)
-	
+
 	fmt.Println("RAW RESPONSE:", string(bodyBytes))
 
 	var apiResp struct {

@@ -16,7 +16,7 @@ import (
 
 type QueuedFTPJob struct {
 	ID           string
-	userID    string
+	userID       string
 	Filename     string
 	Host         string
 	Username     string
@@ -160,40 +160,40 @@ func (fm *FTPManager) processQueue() {
 			return
 		case <-ticker.C:
 			fm.mu.Lock()
-			
+
 			var activeJobs int
 			var toRemove []int
-			
+
 			now := time.Now()
 			for i, job := range fm.queue {
 				if job.Status == "processing" {
 					activeJobs++
 				} else if job.Status == "error" || job.Status == "completed" {
-					if now.Sub(job.QueuedAt) > 10 * time.Second {
+					if now.Sub(job.QueuedAt) > 10*time.Second {
 						toRemove = append(toRemove, i)
 					}
 				}
 			}
-			
+
 			for i := len(toRemove) - 1; i >= 0; i-- {
 				idx := toRemove[i]
 				fm.queue = append(fm.queue[:idx], fm.queue[idx+1:]...)
 			}
-			
+
 			fm.activeCount = activeJobs
-			
+
 			for _, job := range fm.queue {
 				if fm.activeCount >= fm.globalSlots {
 					break
 				}
 				if job.Status == "queued" {
 					job.Status = "processing"
-					job.QueuedAt = time.Now() 
+					job.QueuedAt = time.Now()
 					fm.activeCount++
 					go fm.upload(job)
 				}
 			}
-			
+
 			fm.mu.Unlock()
 		}
 	}
@@ -263,7 +263,7 @@ func (fm *FTPManager) upload(job *QueuedFTPJob) {
 func (fm *FTPManager) completeJob(job *QueuedFTPJob, status string, errorMsg string) {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
-	
+
 	job.Status = status
 	if status == "error" {
 		job.Error = errorMsg
@@ -290,13 +290,13 @@ func (pr *ftpProgressReader) Read(p []byte) (int, error) {
 	if n > 0 {
 		pr.fm.mu.Lock()
 		pr.read += int64(n)
-		
+
 		now := time.Now()
 		if now.Sub(pr.lastUpdate) >= time.Second {
 			if pr.total > 0 {
 				pr.job.Progress = float64(pr.read) / float64(pr.total)
 			}
-			
+
 			duration := now.Sub(pr.start).Seconds()
 			if duration > 0 {
 				pr.job.Speed = int64(float64(pr.read) / duration)

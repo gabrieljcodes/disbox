@@ -31,6 +31,8 @@ let pollTimer: any = null;
 let massDeleteModal: Modal | null = null;
 let activeCloudToken = '';
 let speedGraph: SpeedGraph | null = null;
+let currentPage = 1;
+const PAGE_SIZE = 12;
 const latestProgress = new Map<string, CachedProgress>();
 const previouslyActiveTokens = new Set<string>();
 
@@ -62,11 +64,34 @@ export function initHistoryTab(cloudModal?: Modal) {
     filterAndRender();
   });
 
-  searchInput?.addEventListener('input', () => filterAndRender());
-  filterStatus?.addEventListener('change', () => filterAndRender());
-  filterType?.addEventListener('change', () => filterAndRender());
-  sortSelect?.addEventListener('change', () => filterAndRender());
+  searchInput?.addEventListener('input', () => {
+    currentPage = 1;
+    filterAndRender();
+  });
+  filterStatus?.addEventListener('change', () => {
+    currentPage = 1;
+    filterAndRender();
+  });
+  filterType?.addEventListener('change', () => {
+    currentPage = 1;
+    filterAndRender();
+  });
+  sortSelect?.addEventListener('change', () => {
+    currentPage = 1;
+    filterAndRender();
+  });
   btnRefresh?.addEventListener('click', () => loadHistory(true));
+
+  document.getElementById('history-pagination-bar')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-page]');
+    if (!btn || btn.disabled) return;
+    const nextPage = parseInt(btn.getAttribute('data-page') || '1', 10);
+    if (!isNaN(nextPage) && nextPage >= 1) {
+      currentPage = nextPage;
+      filterAndRender();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
 
   btnMassDownload?.addEventListener('click', () => {
     if (selectedTokens.size === 0) return;
@@ -341,44 +366,67 @@ export async function loadHistory(showSpinner = false) {
   filterAndRender();
 }
 
-function updateMetrics() {
-  const total = historyItems.length;
-  let active = 0;
-  let completed = 0;
-  let totalBytes = 0;
+function classifyTransferState(item: HistoryItem, prog?: CachedProgress) {
+  const rawProg = prog?.progress != null ? prog.progress : (prog as any)?.Progress;
+  let pct = 0;
+  if (rawProg != null) {
+    pct = rawProg <= 1 && rawProg > 0 ? Math.round(rawProg * 100) : Math.round(rawProg);
+  }
+  const downloadState = (prog?.download_state || (prog as any)?.DownloadState || '').toLowerCase();
+  const isError =
+    downloadState.includes('error') ||
+    downloadState.includes('fail') ||
+    downloadState.includes('stalled') ||
+    downloadState.includes('expired') ||
+    downloadState.includes('dead');
 
-  historyItems.forEach((h) => {
-    const prog = latestProgress.get(h.token);
-    const rawProg = prog?.progress != null ? prog.progress : (prog as any)?.Progress;
-    const pct = rawProg != null ? (rawProg <= 1 && rawProg > 0 ? Math.round(rawProg * 100) : Math.round(rawProg)) : 0;
-    const downloadState = (prog?.download_state || '').toLowerCase();
-    const isCompleted =
-      pct >= 100 ||
+  const isCompleted =
+    !isError &&
+    (pct >= 100 ||
       downloadState === 'completed' ||
       downloadState === 'finished' ||
       downloadState === 'cached' ||
       downloadState === 'seeding' ||
-      downloadState === 'downloaded';
+      downloadState === 'downloaded' ||
+      (prog == null && item.size > 0));
 
-    const isActive = !isCompleted && (pct > 0 || (downloadState !== '' && downloadState !== 'none'));
+  const isActive = !isError && !isCompleted && (pct > 0 || (downloadState !== '' && downloadState !== 'none'));
+  const isCached = downloadState === 'cached' || downloadState === 'completed' || downloadState === 'finished' || downloadState === 'downloaded' || isCompleted;
+
+  return { pct, downloadState, isError, isCompleted, isActive, isCached };
+}
+
+function updateMetrics() {
+  const total = historyItems.length;
+  let active = 0;
+  let completed = 0;
+  let cachedCount = 0;
+  let totalBytes = 0;
+
+  historyItems.forEach((h) => {
+    const prog = latestProgress.get(h.token);
+    const { isActive, isCompleted, isCached } = classifyTransferState(h, prog);
 
     if (isActive || (!h.size && !isCompleted)) {
       active++;
     } else {
       completed++;
     }
+    if (isCached) cachedCount++;
     totalBytes += h.size || 0;
   });
 
-  const metricTotal = document.getElementById('metric-total-downloads');
   const metricActive = document.getElementById('metric-active-downloads');
   const metricCompleted = document.getElementById('metric-completed');
   const metricBandwidth = document.getElementById('metric-bandwidth');
+  const metricCacheRate = document.getElementById('metric-cache-rate');
 
-  if (metricTotal) metricTotal.textContent = total.toString();
   if (metricActive) metricActive.textContent = active.toString();
   if (metricCompleted) metricCompleted.textContent = completed.toString();
   if (metricBandwidth) metricBandwidth.textContent = formatBytes(totalBytes);
+  if (metricCacheRate) {
+    metricCacheRate.textContent = total > 0 ? `${Math.round((cachedCount / total) * 100)}%` : '—';
+  }
 }
 
 function updateBulkActionButtons() {
@@ -402,13 +450,55 @@ function filterAndRender() {
   renderHistoryItems(container, historyItems);
 }
 
+function renderPagination(totalItems: number, totalPages: number, startIdx: number, endIdx: number) {
+  const bar = document.getElementById('history-pagination-bar');
+  if (!bar) return;
+
+  if (totalItems === 0) {
+    bar.style.display = 'none';
+    return;
+  }
+
+  bar.style.display = 'flex';
+  const pages: Array<number | '...'> = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    if (currentPage > 3) pages.push('...');
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (currentPage < totalPages - 2) pages.push('...');
+    pages.push(totalPages);
+  }
+
+  bar.innerHTML = `
+    <div class="pagination-summary mono">
+      Showing ${startIdx + 1}–${endIdx} of ${totalItems} transfers · Page ${currentPage} of ${totalPages}
+    </div>
+    <div class="pagination-controls">
+      <button type="button" class="page-btn" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''} aria-label="Previous page">&lsaquo;</button>
+      ${pages
+        .map((p) =>
+          p === '...'
+            ? `<span class="page-ellipsis mono">...</span>`
+            : `<button type="button" class="page-btn mono ${p === currentPage ? 'active' : ''}" data-page="${p}">${p}</button>`
+        )
+        .join('')}
+      <button type="button" class="page-btn" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''} aria-label="Next page">&rsaquo;</button>
+    </div>
+  `;
+}
+
 function renderHistoryItems(container: HTMLElement, items: HistoryItem[]) {
   if (items.length === 0) {
+    renderPagination(0, 1, 0, 0);
     container.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">${icon('download', 40)}</div>
-        <div class="empty-state-title">No Downloads Yet</div>
-        <div class="empty-state-desc">Add a torrent or web link to start downloading.</div>
+        <div class="empty-state-icon">${icon('download', 36)}</div>
+        <div class="empty-state-title">No Transfers Yet</div>
+        <div class="empty-state-desc">Add a magnet link, .torrent file, or supported hoster URL to begin relaying.</div>
       </div>
     `;
     return;
@@ -419,25 +509,23 @@ function renderHistoryItems(container: HTMLElement, items: HistoryItem[]) {
   const filterType = (document.getElementById('history-filter-type') as HTMLSelectElement)?.value || 'all';
   const sortBy = (document.getElementById('history-sort') as HTMLSelectElement)?.value || 'newest';
 
-  let filtered = items.filter((item) => {
-    if (query && !item.name.toLowerCase().includes(query) && !item.token.toLowerCase().includes(query)) return false;
+  const filtered = items.filter((item) => {
+    if (
+      query &&
+      !item.name.toLowerCase().includes(query) &&
+      !item.token.toLowerCase().includes(query) &&
+      !(item.source_url || '').toLowerCase().includes(query)
+    ) {
+      return false;
+    }
     if (filterType !== 'all' && item.type !== filterType) return false;
 
     const prog = latestProgress.get(item.token);
-    const rawProg = prog?.progress != null ? prog.progress : (prog as any)?.Progress;
-    const pct = rawProg != null ? (rawProg <= 1 && rawProg > 0 ? Math.round(rawProg * 100) : Math.round(rawProg)) : 0;
-    const downloadState = (prog?.download_state || '').toLowerCase();
-    const isCompleted =
-      pct >= 100 ||
-      downloadState === 'completed' ||
-      downloadState === 'finished' ||
-      downloadState === 'cached' ||
-      downloadState === 'seeding' ||
-      downloadState === 'downloaded';
-    const isActive = !isCompleted && (pct > 0 || (downloadState !== '' && downloadState !== 'none'));
+    const { isActive, isCompleted, isError } = classifyTransferState(item, prog);
 
     if (filterStatus === 'active' && !isActive && (item.size > 0 || isCompleted)) return false;
-    if (filterStatus === 'completed' && (isActive || (!item.size && !isCompleted))) return false;
+    if (filterStatus === 'completed' && (!isCompleted || isActive || isError)) return false;
+    if (filterStatus === 'error' && !isError) return false;
     return true;
   });
 
@@ -450,85 +538,114 @@ function renderHistoryItems(container: HTMLElement, items: HistoryItem[]) {
   });
 
   if (filtered.length === 0) {
+    renderPagination(0, 1, 0, 0);
     container.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">${icon('search', 40)}</div>
-        <div class="empty-state-title">No Downloads Found</div>
-        <div class="empty-state-desc">Try changing your search keywords or add a new download.</div>
+        <div class="empty-state-icon">${icon('search', 36)}</div>
+        <div class="empty-state-title">No Matching Transfers</div>
+        <div class="empty-state-desc">Adjust your search query or status filters.</div>
       </div>
     `;
     return;
   }
 
-  // Render TorBox-Style Download Cards
-  container.innerHTML = filtered
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const startIdx = (currentPage - 1) * PAGE_SIZE;
+  const endIdx = Math.min(filtered.length, startIdx + PAGE_SIZE);
+  const pageItems = filtered.slice(startIdx, endIdx);
+
+  renderPagination(filtered.length, totalPages, startIdx, endIdx);
+
+  // Contact Sheet Transfer Cards (Swiss Brutalist, opaque #111114, zero floating badge clutter)
+  container.innerHTML = pageItems
     .map((item) => {
       const isSelected = selectedTokens.has(item.token);
       const isTorrent = item.type === 'torrent';
-      const typeBadgeClass = isTorrent ? 'badge-green' : 'badge-blue';
-      const typeIcon = isTorrent ? 'waves' : 'globe';
-      const sizeStr = item.size ? formatBytes(item.size) : 'Calculating...';
+      const typeLabel = isTorrent ? 'TORRENT' : 'WEB DL';
+      const typeIcon = isTorrent ? 'file' : 'globe';
+      const sizeStr = item.size ? formatBytes(item.size) : '—';
 
-      // Check known progress
       const prog = latestProgress.get(item.token);
-      const rawProg = prog?.progress != null ? prog.progress : (prog as any)?.Progress;
-      let pct = 0;
-      if (rawProg != null) {
-        pct = rawProg <= 1 && rawProg > 0 ? Math.round(rawProg * 100) : Math.round(rawProg);
-      }
-      const downloadState = (prog?.download_state || '').toLowerCase();
-      const isCompleted =
-        pct >= 100 ||
-        downloadState === 'completed' ||
-        downloadState === 'finished' ||
-        downloadState === 'cached' ||
-        downloadState === 'seeding' ||
-        downloadState === 'downloaded';
+      const { pct, isError, isCompleted, isActive, isCached } = classifyTransferState(item, prog);
+      const showActive = isActive || (!item.size && !isCompleted && !isError && prog != null);
 
-      const isActive = !isCompleted && (pct > 0 || (downloadState !== '' && downloadState !== 'none'));
+      const speedVal = prog?.download_speed || (prog as any)?.DownloadSpeed || 0;
+      const speedStr = speedVal > 0 ? formatSpeed(speedVal) : '0 B/s';
+      const etaVal = prog?.eta || (prog as any)?.ETA || 0;
+      const etaStr = etaVal > 0 ? formatEta(etaVal) : '—';
+      const rawStateLabel = (prog?.download_state || (showActive ? 'DOWNLOADING' : 'READY TO EXPORT')).toUpperCase();
 
-      // If active or unknown size with no progress yet
-      const showActive = isActive || (!item.size && !isCompleted && prog != null);
-      const speedStr = prog?.download_speed ? formatSpeed(prog.download_speed) : '0 B/s';
-      const etaStr = prog?.eta ? formatEta(prog.eta) : '—';
-      const stateLabel = prog?.download_state ? prog.download_state : (showActive ? 'Downloading' : 'Cached');
+      const totalBytes = prog?.total_bytes || item.size || 0;
+      const downloadedBytes = totalBytes > 0 ? Math.round((totalBytes * pct) / 100) : 0;
 
       const isAlreadyArchive = /\.(zip|rar|7z|tar|gz|bz2|xz)$/i.test(item.name || item.original_name || '');
       const isProgArchive = prog?.is_archive === true;
       const shouldShowZip = !isAlreadyArchive && !isProgArchive && item.show_zip === true;
 
+      let metaLine = '';
+      if (isError) {
+        metaLine = `${typeLabel} · <span class="meta-status-amber">▲ FAILED (${escapeHtml(rawStateLabel)})</span> · ${sizeStr} · Added ${formatRelativeTime(item.created_at)}`;
+      } else if (showActive) {
+        metaLine = `${typeLabel}${isCached ? ' · CACHED' : ''} · <span class="meta-status-emerald">${escapeHtml(rawStateLabel)}</span> · ${speedStr} · ETA ${etaStr}`;
+      } else {
+        metaLine = `${typeLabel} · CACHED · <span class="meta-status-emerald">● READY TO EXPORT</span> · ${sizeStr} · Added ${formatRelativeTime(item.created_at)}`;
+      }
+
+      const rightProgressReadout = showActive
+        ? `${pct}% · ${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`
+        : '';
+
+      const barFillClass = isError ? 'error' : 'emerald';
+      const barWidth = isError ? Math.max(12, pct || 15) : showActive ? Math.max(2, pct) : 100;
+
       return `
-      <div class="torbox-card" id="hist-${item.token}" data-token="${item.token}">
-        <!-- Top: Checkbox, Icon, Title, Actions -->
-        <div class="torbox-card-top">
-          <div class="torbox-card-left">
+      <article class="torbox-card ${isError ? 'is-error' : ''}" id="hist-${item.token}" data-token="${item.token}">
+        <div class="contact-card-row">
+          <div class="contact-card-check">
             <input type="checkbox" class="history-item-checkbox" data-hist-action="select" data-token="${item.token}" ${isSelected ? 'checked' : ''} aria-label="Select ${escapeHtml(item.name)}">
-            <div class="history-item-icon-box ${isTorrent ? 'icon-torrent' : 'icon-webdl'}">
-              ${icon(typeIcon, 16)}
+          </div>
+
+          <div class="history-item-icon-box ${isTorrent ? 'icon-torrent' : 'icon-webdl'}">
+            ${icon(typeIcon, 16)}
+          </div>
+
+          <div class="contact-card-body">
+            <div class="contact-card-head">
+              <a href="${item.browse_url}" class="torbox-card-title" id="torbox-title-${item.token}" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</a>
+              <span class="contact-card-progress-readout mono" id="prog-readout-${item.token}">${rightProgressReadout}</span>
             </div>
-            <a href="${item.browse_url}" class="torbox-card-title" id="torbox-title-${item.token}" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</a>
+
+            <div class="contact-card-meta mono" id="torbox-meta-${item.token}">
+              ${metaLine}
+            </div>
+
+            <div class="relais-progress-track" id="prog-track-${item.token}">
+              <div class="relais-progress-fill ${barFillClass}" id="prog-fill-${item.token}" style="width: ${barWidth}%;"></div>
+            </div>
           </div>
 
           <div class="torbox-card-actions">
-            <a href="${item.download_url}" class="btn btn-secondary btn-icon btn-sm" title="Direct Download" aria-label="Direct Download" download="${escapeHtml(item.custom_name || item.name)}">
-              ${icon('download', 14)}
-            </a>
-            ${shouldShowZip ? `
-            <a href="${item.zip_url || `${item.download_url}?zip=true`}" class="btn btn-secondary btn-icon btn-sm" title="Download as ZIP Archive" aria-label="Download as ZIP Archive" download="${escapeHtml(formatZipDownloadFilename(item.custom_name || item.name))}">
-              ${icon('archive', 14)}
-            </a>
-            ` : ''}
-            <a href="${item.browse_url}" class="btn btn-secondary btn-icon btn-sm" title="Browse Files" aria-label="Browse Files">
-              ${icon('folder', 14)}
-            </a>
-            <button class="btn btn-secondary btn-icon btn-sm" data-hist-action="copy" data-url="${item.download_url}" title="Copy Download Link" aria-label="Copy Download Link">
+            ${
+              !isError
+                ? `<a href="${item.download_url}" class="btn-card-action" title="Direct Download" aria-label="Direct Download" download="${escapeHtml(item.custom_name || item.name)}">${icon('download', 14)}</a>`
+                : ''
+            }
+            <button type="button" class="btn-card-action" data-hist-action="cloud" data-token="${item.token}" title="Export to Cloud" aria-label="Export to Cloud">
+              ${icon('cloud', 14)}
+            </button>
+            <button type="button" class="btn-card-action" data-hist-action="copy" data-url="${item.download_url}" title="Copy Download Link" aria-label="Copy Download Link">
               ${icon('copy', 14)}
             </button>
             <div class="dropdown-container">
-              <button class="btn btn-secondary btn-icon btn-sm" data-hist-action="toggle-menu" title="More Actions" aria-label="More Actions">
+              <button type="button" class="btn-card-action" data-hist-action="toggle-menu" title="More Actions" aria-label="More Actions">
                 ${icon('moreVertical', 14)}
               </button>
               <div class="dropdown-menu">
+                <a href="${item.browse_url}" class="dropdown-item" title="Browse Files">
+                  ${icon('folder', 14)}
+                  <span>Browse Files</span>
+                </a>
                 <a href="${item.download_url}" class="dropdown-item" download="${escapeHtml(item.custom_name || item.name)}" title="Download Direct File">
                   ${icon('download', 14)}
                   <span>Download Direct File</span>
@@ -538,98 +655,72 @@ function renderHistoryItems(container: HTMLElement, items: HistoryItem[]) {
                   ${icon('archive', 14)}
                   <span>Download as ZIP (.zip)</span>
                 </a>
-                <button class="dropdown-item" data-hist-action="copy-zip" data-url="${item.zip_url || `${item.download_url}?zip=true`}">
+                <button type="button" class="dropdown-item" data-hist-action="copy-zip" data-url="${item.zip_url || `${item.download_url}?zip=true`}">
                   ${icon('copy', 14)}
                   <span>Copy ZIP Link</span>
                 </button>
                 ` : ''}
-                <button class="dropdown-item" data-hist-action="rename" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="rename" data-token="${item.token}">
                   ${icon('pencil', 14)}
-                  <span>Rename Download</span>
+                  <span>Rename Transfer</span>
                 </button>
                 ${isTorrent ? `
-                <button class="dropdown-item" data-hist-action="export-magnet" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="export-magnet" data-token="${item.token}">
                   ${icon('magnet', 14)}
                   <span>Copy Magnet URL</span>
                 </button>
-                <a href="/v1/torrents/exportdata?token=${encodeURIComponent(item.token)}&type=file" class="dropdown-item" download title="Export .torrent File">
+                <a href="/api/v1/transfers/export-data?token=${encodeURIComponent(item.token)}&type=file" class="dropdown-item" download title="Export .torrent File">
                   ${icon('file', 14)}
                   <span>Export .torrent File</span>
                 </a>
                 ` : `
-                <button class="dropdown-item" data-hist-action="copy-original" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="copy-original" data-token="${item.token}">
                   ${icon('link', 14)}
                   <span>Copy Original Link</span>
                 </button>
                 `}
-                <button class="dropdown-item" data-hist-action="copy-token" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="copy-token" data-token="${item.token}">
                   ${icon('key', 14)}
-                  <span>Copy Download Token</span>
+                  <span>Copy Transfer Token</span>
                 </button>
-                <button class="dropdown-item" data-hist-action="regenerate" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="regenerate" data-token="${item.token}">
                   ${icon('refresh', 14)}
                   <span>Regenerate Link</span>
                 </button>
-                <button class="dropdown-item" data-hist-action="ftp" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="ftp" data-token="${item.token}">
                   ${icon('server', 14)}
                   <span>Send to FTP</span>
                 </button>
-                <button class="dropdown-item" data-hist-action="cloud" data-token="${item.token}">
+                <button type="button" class="dropdown-item" data-hist-action="cloud" data-token="${item.token}">
                   ${icon('cloud', 14)}
-                  <span>Send to Cloud</span>
+                  <span>Export to Cloud</span>
                 </button>
+                ${
+                  isError
+                    ? `<button type="button" class="dropdown-item" data-hist-action="delete" data-token="${item.token}" style="color: var(--status-danger);">${icon('trash', 14)}<span>Delete Transfer</span></button>`
+                    : ''
+                }
               </div>
             </div>
-            <button class="btn btn-secondary btn-icon btn-sm" data-hist-action="delete" data-token="${item.token}" title="Delete Download" aria-label="Delete Download" style="color: var(--status-danger);">
-              ${icon('trash', 14)}
-            </button>
+            ${
+              isError
+                ? `<button type="button" class="btn-card-action is-amber" data-hist-action="regenerate" data-token="${item.token}" title="Retry Transfer" aria-label="Retry Transfer">${icon('refresh', 14)}</button>`
+                : `<button type="button" class="btn-card-action is-danger" data-hist-action="delete" data-token="${item.token}" title="Delete Transfer" aria-label="Delete Transfer">${icon('trash', 14)}</button>`
+            }
           </div>
         </div>
-
-        <!-- Badges Row -->
-        <div class="torbox-card-badges">
-          <span class="badge ${typeBadgeClass}">${item.type}</span>
-          <span class="badge ${showActive ? 'badge-amber' : 'badge-neutral'}" id="torbox-badge-state-${item.token}">${escapeHtml(stateLabel)}</span>
-          <div class="history-status-badge" id="prog-status-${item.token}" style="${showActive ? 'display: none;' : ''}">
-            <span class="badge badge-cyan">
-              ${icon('checkCircle', 12)}
-              <span>Download Ready</span>
-            </span>
-          </div>
-        </div>
-
-        <!-- Progress Bar (shown when active) -->
-        <div class="history-card-progress" id="prog-section-${item.token}">
-          <div class="progress-track" id="prog-track-${item.token}" style="${showActive ? 'display: block;' : 'display: none;'}">
-            <div class="progress-fill active" id="prog-fill-${item.token}" style="width: ${Math.max(1, pct)}%;"></div>
-          </div>
-          <div class="history-progress-details" id="prog-details-${item.token}" style="${showActive ? 'display: flex;' : 'display: none;'}">
-            <span class="mono" id="prog-state-${item.token}">${escapeHtml(stateLabel)} (${pct}%)</span>
-            <span class="mono" id="prog-stats-${item.token}">${speedStr} • ETA: ${etaStr}</span>
-          </div>
-        </div>
-
-        <!-- Bottom: Meta Info -->
-        <div class="torbox-card-bottom">
-          <div class="torbox-card-meta">
-            <span>Added ${formatRelativeTime(item.created_at)}</span>
-            <span class="meta-dot"></span>
-            <span id="torbox-size-${item.token}">${sizeStr} Total Size</span>
-          </div>
-        </div>
-      </div>
+      </article>
     `;
     })
     .join('');
 }
 
 function startProgressPolling() {
-  if (pollTimer) return; // Do not recreate if already running
+  if (pollTimer) return;
 
   pollTimer = setInterval(async () => {
     if (historyItems.length === 0) return;
 
-    // Check tokens that need polling
     const tokens = historyItems.slice(0, 30).map((h) => h.token);
     const res = await fetchProgress(tokens);
     if (!res.success || !res.data) return;
@@ -642,91 +733,77 @@ function startProgressPolling() {
     Object.entries(data).forEach(([token, prog]: [string, CachedProgress]) => {
       latestProgress.set(token, prog);
 
+      const item = historyItems.find((h) => h.token === token);
+      if (!item) return;
+
       const fill = document.getElementById(`prog-fill-${token}`);
-      const track = document.getElementById(`prog-track-${token}`);
-      const details = document.getElementById(`prog-details-${token}`);
-      const statusBadge = document.getElementById(`prog-status-${token}`);
-      const stateEl = document.getElementById(`prog-state-${token}`);
-      const statsEl = document.getElementById(`prog-stats-${token}`);
-      const stateBadge = document.getElementById(`torbox-badge-state-${token}`);
-      const sizeEl = document.getElementById(`torbox-size-${token}`);
+      const readoutEl = document.getElementById(`prog-readout-${token}`);
+      const metaEl = document.getElementById(`torbox-meta-${token}`);
       const titleEl = document.getElementById(`torbox-title-${token}`);
 
-      const rawProg = prog.progress != null ? prog.progress : (prog as any).Progress;
-      const downloadState = (prog.download_state || (prog as any).DownloadState || '').toLowerCase();
+      const { pct, isError, isActive, isCached } = classifyTransferState(item, prog);
       const downloadSpeed = prog.download_speed != null ? prog.download_speed : (prog as any).DownloadSpeed || 0;
       const eta = prog.eta != null ? prog.eta : (prog as any).ETA || 0;
-
-      let pct = 0;
-      if (rawProg != null) {
-        pct = rawProg <= 1 && rawProg > 0 ? Math.round(rawProg * 100) : Math.round(rawProg);
-      }
-
-      const isCompleted =
-        pct >= 100 ||
-        downloadState === 'completed' ||
-        downloadState === 'finished' ||
-        downloadState === 'cached' ||
-        downloadState === 'seeding' ||
-        downloadState === 'downloaded';
-
-      const isActive = !isCompleted && (pct > 0 || (downloadState !== '' && downloadState !== 'none'));
+      const typeLabel = item.type === 'torrent' ? 'TORRENT' : 'WEB DL';
+      const totalBytes = prog.total_bytes || item.size || 0;
+      const sizeStr = totalBytes ? formatBytes(totalBytes) : '—';
 
       if (isActive) {
         activeCount++;
         totalSpeed += downloadSpeed;
         previouslyActiveTokens.add(token);
 
-        if (track) track.style.display = 'block';
-        if (details) details.style.display = 'flex';
-        if (statusBadge) statusBadge.style.display = 'none';
+        const stateText = (prog.download_state || 'DOWNLOADING').toUpperCase();
+        const speedStr = formatSpeed(downloadSpeed);
+        const etaStr = eta > 0 ? formatEta(eta) : '—';
+        const downloadedBytes = totalBytes > 0 ? Math.round((totalBytes * pct) / 100) : 0;
+
         if (fill) {
-          fill.className = 'progress-fill active';
-          fill.style.width = `${Math.max(1, pct)}%`;
+          fill.className = 'relais-progress-fill emerald';
+          fill.style.width = `${Math.max(2, pct)}%`;
         }
-
-        const stateText = prog.download_state || 'Downloading';
-        if (stateEl) stateEl.textContent = `${stateText} (${pct}%)`;
-        if (stateBadge) {
-          stateBadge.className = 'badge badge-amber';
-          stateBadge.textContent = stateText;
+        if (readoutEl) {
+          readoutEl.textContent = `${pct}% · ${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`;
         }
-
-        if (statsEl) {
-          const speed = formatSpeed(downloadSpeed);
-          const etaStr = formatEta(eta);
-          const seeds = prog.seeds != null ? ` • Seeds: ${prog.seeds}` : '';
-          statsEl.textContent = `${speed} • ETA: ${etaStr}${seeds}`;
+        if (metaEl) {
+          metaEl.innerHTML = `${typeLabel}${isCached ? ' · CACHED' : ''} · <span class="meta-status-emerald">${escapeHtml(stateText)}</span> · ${speedStr} · ETA ${etaStr}`;
+        }
+      } else if (isError) {
+        const stateText = (prog.download_state || 'ERROR').toUpperCase();
+        if (fill) {
+          fill.className = 'relais-progress-fill error';
+          fill.style.width = `${Math.max(12, pct || 15)}%`;
+        }
+        if (readoutEl) readoutEl.textContent = '';
+        if (metaEl) {
+          metaEl.innerHTML = `${typeLabel} · <span class="meta-status-amber">▲ FAILED (${escapeHtml(stateText)})</span> · ${sizeStr} · Added ${formatRelativeTime(item.created_at)}`;
         }
       } else {
-        if (track) track.style.display = 'none';
-        if (details) details.style.display = 'none';
-        if (statusBadge) statusBadge.style.display = 'flex';
-        if (stateBadge) {
-          stateBadge.className = 'badge badge-neutral';
-          stateBadge.textContent = 'Cached';
+        if (fill) {
+          fill.className = 'relais-progress-fill emerald';
+          fill.style.width = '100%';
+        }
+        if (readoutEl) readoutEl.textContent = '';
+        if (metaEl) {
+          metaEl.innerHTML = `${typeLabel} · CACHED · <span class="meta-status-emerald">● READY TO EXPORT</span> · ${sizeStr} · Added ${formatRelativeTime(item.created_at)}`;
         }
 
-        // If it was previously active and now completed
         if (previouslyActiveTokens.has(token)) {
           previouslyActiveTokens.delete(token);
           newlyCompleted = true;
         }
       }
 
-      // Update name/size dynamically if returned in progress payload
       if (prog.name && titleEl && (titleEl.textContent === 'Web Download' || titleEl.textContent === 'Torrent')) {
         titleEl.textContent = prog.name;
         titleEl.setAttribute('title', prog.name);
       }
-      if (prog.total_bytes && sizeEl) {
-        sizeEl.textContent = `${formatBytes(prog.total_bytes)} Total Size`;
-      }
     });
 
-    // Update real-time speed graph & active metric
     if (speedGraph) {
       speedGraph.addSpeed(totalSpeed);
+      const peakEl = document.getElementById('graph-peak-speed');
+      if (peakEl) peakEl.textContent = formatSpeed(speedGraph.getPeakSpeed());
     }
     const graphLiveSpeed = document.getElementById('graph-live-speed');
     if (graphLiveSpeed) {
@@ -736,7 +813,6 @@ function startProgressPolling() {
     const activeMetricEl = document.getElementById('metric-active-downloads');
     if (activeMetricEl) activeMetricEl.textContent = activeCount.toString();
 
-    // If an item newly completed, sync history in background
     if (newlyCompleted) {
       fetchHistory().then((res) => {
         if (res.success && res.data) {

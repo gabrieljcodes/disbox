@@ -8,18 +8,18 @@ export interface TokenItem {
 }
 
 export async function fetchTokens() {
-  return apiFetch<TokenItem[]>('/v1/tokens');
+  return apiFetch<TokenItem[]>('/api/v1/tokens');
 }
 
 export async function createToken(name: string) {
-  return apiFetch<{ token: string; name: string }>('/v1/tokens', {
+  return apiFetch<{ token: string; name: string }>('/api/v1/tokens', {
     method: 'POST',
     body: JSON.stringify({ name }),
   });
 }
 
 export async function revokeToken(token: string) {
-  return apiFetch('/v1/tokens/revoke', {
+  return apiFetch('/api/v1/tokens/revoke', {
     method: 'POST',
     body: JSON.stringify({ token }),
   });

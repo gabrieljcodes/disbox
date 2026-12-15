@@ -7,13 +7,16 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Store concentrates all database access behind a single module.
-// Two adapters justify the seam: PostgreSQL in prod, in-memory in tests.
+// Supports pure-Go SQLite (default: data/relais.db) and PostgreSQL.
 type Store struct {
 	db            *sql.DB
 	encryptionKey []byte
+	sqlite        bool
 }
 
 func NewStore(db *sql.DB, encKey string) *Store {
@@ -21,14 +24,166 @@ func NewStore(db *sql.DB, encKey string) *Store {
 	if len(encKey) == 32 {
 		key = []byte(encKey)
 	}
+	isSQLite := false
+	if db != nil {
+		var ver string
+		if db.QueryRow("SELECT sqlite_version()").Scan(&ver) == nil {
+			isSQLite = true
+		}
+	}
 	return &Store{
 		db:            db,
 		encryptionKey: key,
+		sqlite:        isSQLite,
 	}
 }
 
-// CreateTables initializes the database schema.
+// IsSQLite reports whether the underlying database is SQLite.
+func (st *Store) IsSQLite() bool {
+	return st.sqlite
+}
+
+// CreateTables initializes the database schema for SQLite or PostgreSQL.
 func (st *Store) CreateTables() error {
+	if st.sqlite {
+		return st.createSQLiteTables()
+	}
+	return st.createPostgresTables()
+}
+
+func (st *Store) createSQLiteTables() error {
+	_, err := st.db.Exec(`
+		CREATE TABLE IF NOT EXISTS users (
+			id TEXT PRIMARY KEY,
+			provider TEXT NOT NULL,
+			provider_id TEXT NOT NULL,
+			username TEXT DEFAULT '',
+			avatar TEXT DEFAULT '',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(provider, provider_id)
+		);
+
+		CREATE TABLE IF NOT EXISTS download_links (
+			token TEXT PRIMARY KEY,
+			type TEXT NOT NULL,
+			download_id INTEGER NOT NULL,
+			client_index INTEGER NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+
+		CREATE TABLE IF NOT EXISTS user_sessions (
+			session_token TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
+
+		CREATE TABLE IF NOT EXISTS download_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			token TEXT NOT NULL,
+			link_token TEXT DEFAULT '',
+			name TEXT NOT NULL,
+			type TEXT NOT NULL,
+			download_id INTEGER NOT NULL,
+			client_index INTEGER NOT NULL,
+			size INTEGER DEFAULT 0,
+			deleted BOOLEAN DEFAULT false,
+			source_url TEXT DEFAULT '',
+			custom_name TEXT DEFAULT '',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_download_history_token ON download_history(token);
+		CREATE INDEX IF NOT EXISTS idx_download_history_link_token ON download_history(link_token);
+
+		CREATE TABLE IF NOT EXISTS api_tokens (
+			token TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			last_used_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id);
+
+		CREATE TABLE IF NOT EXISTS access_settings (
+			"key" TEXT PRIMARY KEY,
+			"value" TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS access_list (
+			user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			type TEXT NOT NULL,
+			added_by TEXT NOT NULL,
+			added_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+
+		CREATE TABLE IF NOT EXISTS user_ftp_configs (
+			user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			host TEXT NOT NULL,
+			username TEXT NOT NULL,
+			password TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS user_cloud_configs (
+			user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			google_token TEXT DEFAULT '',
+			dropbox_token TEXT DEFAULT '',
+			onedrive_token TEXT DEFAULT '',
+			gofile_token TEXT DEFAULT '',
+			onefichier_token TEXT DEFAULT '',
+			pixeldrain_token TEXT DEFAULT ''
+		);
+
+		CREATE TABLE IF NOT EXISTS discord_guilds (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			icon TEXT DEFAULT '',
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+	`)
+	if err != nil {
+		return err
+	}
+
+	// Ensure additive columns exist for older SQLite DBs
+	cols := map[string]bool{}
+	if rows, err := st.db.Query("PRAGMA table_info(download_history)"); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cid int
+			var name, colType string
+			var notNull, pk int
+			var dflt sql.NullString
+			if rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk) == nil {
+				cols[name] = true
+			}
+		}
+	}
+	if !cols["source_url"] {
+		_, _ = st.db.Exec("ALTER TABLE download_history ADD COLUMN source_url TEXT DEFAULT ''")
+	}
+	if !cols["custom_name"] {
+		_, _ = st.db.Exec("ALTER TABLE download_history ADD COLUMN custom_name TEXT DEFAULT ''")
+	}
+
+	indexes := []string{
+		`CREATE INDEX IF NOT EXISTS idx_download_history_user_created ON download_history(user_id, created_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_download_history_type_download ON download_history(type, download_id) WHERE deleted = false`,
+		`CREATE INDEX IF NOT EXISTS idx_download_history_client_active ON download_history(client_index) WHERE deleted = false`,
+		`CREATE INDEX IF NOT EXISTS idx_download_history_user_active_created ON download_history(user_id, created_at DESC) WHERE deleted = false`,
+		`CREATE INDEX IF NOT EXISTS idx_download_history_admin_created ON download_history(created_at DESC) WHERE deleted = false`,
+		`CREATE INDEX IF NOT EXISTS idx_api_tokens_user_created ON api_tokens(user_id, created_at DESC)`,
+	}
+	for _, stmt := range indexes {
+		if _, err := st.db.Exec(stmt); err != nil {
+			log.Printf("Notice/Warning: index execution statement (%s): %v", stmt, err)
+		}
+	}
+	return nil
+}
+
+func (st *Store) createPostgresTables() error {
 	_, err := st.db.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -187,15 +342,16 @@ func (st *Store) DeleteDownloadLink(token string) {
 
 func (st *Store) GetOrCreateUser(provider, providerID, username, avatar string) (string, error) {
 	var id string
+	newID := uuid.NewString()
 	err := st.db.QueryRow(`
-		INSERT INTO users (provider, provider_id, username, avatar, updated_at)
-		VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+		INSERT INTO users (id, provider, provider_id, username, avatar, updated_at)
+		VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
 		ON CONFLICT(provider, provider_id) DO UPDATE SET 
 			username = EXCLUDED.username, 
 			avatar = EXCLUDED.avatar, 
 			updated_at = CURRENT_TIMESTAMP
 		RETURNING id
-	`, provider, providerID, username, avatar).Scan(&id)
+	`, newID, provider, providerID, username, avatar).Scan(&id)
 	return id, err
 }
 
@@ -640,16 +796,33 @@ func (st *Store) FindDownloadInfoByToken(token, userID string, isAdmin bool) (dl
 // GetNonDeletedHistory returns non-deleted download history for a client index (for sync).
 // It excludes items created within the last 5 minutes to avoid race conditions with
 // the TorBox API not yet reflecting newly added torrents/webdls.
-func (st *Store) GetNonDeletedHistory(clientIndex int) ([]struct{ Token, Type string; DownloadID int; CreatedAt time.Time }, error) {
-	rows, err := st.db.Query("SELECT token, type, download_id, created_at FROM download_history WHERE client_index = $1 AND deleted = false AND created_at <= NOW() - INTERVAL '5 minutes'", clientIndex)
+func (st *Store) GetNonDeletedHistory(clientIndex int) ([]struct {
+	Token, Type string
+	DownloadID  int
+	CreatedAt   time.Time
+}, error) {
+	cutoff := time.Now().UTC().Add(-5 * time.Minute)
+	var cutoffArg interface{} = cutoff
+	if st.sqlite {
+		cutoffArg = cutoff.Format("2006-01-02 15:04:05")
+	}
+	rows, err := st.db.Query("SELECT token, type, download_id, created_at FROM download_history WHERE client_index = $1 AND deleted = false AND created_at <= $2", clientIndex, cutoffArg)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var results []struct{ Token, Type string; DownloadID int; CreatedAt time.Time }
+	var results []struct {
+		Token, Type string
+		DownloadID  int
+		CreatedAt   time.Time
+	}
 	for rows.Next() {
-		var r struct{ Token, Type string; DownloadID int; CreatedAt time.Time }
+		var r struct {
+			Token, Type string
+			DownloadID  int
+			CreatedAt   time.Time
+		}
 		if err := rows.Scan(&r.Token, &r.Type, &r.DownloadID, &r.CreatedAt); err == nil {
 			results = append(results, r)
 		}
@@ -669,7 +842,7 @@ func (st *Store) GetSetting(key, defaultVal string) string {
 }
 
 func (st *Store) SetSetting(key, val string) error {
-	_, err := st.db.Exec("INSERT INTO access_settings (key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = $3", key, val, val)
+	_, err := st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ($1, $2) ON CONFLICT("key") DO UPDATE SET "value" = EXCLUDED."value"`, key, val)
 	return err
 }
 
@@ -731,7 +904,7 @@ func (st *Store) GetStoredKeys() []string {
 	if err != nil || val == "" {
 		return nil
 	}
-	
+
 	decryptedVal, err := decrypt(st.encryptionKey, val)
 	if err == nil && decryptedVal != "" {
 		val = decryptedVal
@@ -801,7 +974,7 @@ func (st *Store) SaveDiscordGuild(id, name, icon string) {
 	st.db.Exec(`
 		INSERT INTO discord_guilds (id, name, icon, updated_at) 
 		VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
-		ON CONFLICT (id) DO UPDATE SET name = $2, icon = $3, updated_at = CURRENT_TIMESTAMP
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon, updated_at = CURRENT_TIMESTAMP
 	`, id, name, icon)
 }
 
@@ -846,12 +1019,12 @@ func (st *Store) GetDiscordGuild(id string) (DiscordGuildInfo, bool) {
 }
 
 type AccessUser struct {
-	UserID          string    `json:"user_id"`
-	Username        string    `json:"username"`
-	Avatar          string    `json:"avatar"`
-	Type            string    `json:"type"`
-	AddedBy         string    `json:"added_by"`
-	AddedAt         time.Time `json:"added_at"`
+	UserID   string    `json:"user_id"`
+	Username string    `json:"username"`
+	Avatar   string    `json:"avatar"`
+	Type     string    `json:"type"`
+	AddedBy  string    `json:"added_by"`
+	AddedAt  time.Time `json:"added_at"`
 }
 
 func (st *Store) ListAccessUsers() ([]AccessUser, error) {
@@ -886,8 +1059,8 @@ func (st *Store) ListAccessUsers() ([]AccessUser, error) {
 
 func (st *Store) AddToAccessList(userID, listType, addedBy string) error {
 	_, err := st.db.Exec(
-		"INSERT INTO access_list (user_id, type, added_by) VALUES ($1, $2, $3) ON CONFLICT(user_id) DO UPDATE SET type = $4, added_by = $5",
-		userID, listType, addedBy, listType, addedBy,
+		"INSERT INTO access_list (user_id, type, added_by) VALUES ($1, $2, $3) ON CONFLICT(user_id) DO UPDATE SET type = EXCLUDED.type, added_by = EXCLUDED.added_by",
+		userID, listType, addedBy,
 	)
 	return err
 }
@@ -905,7 +1078,7 @@ func (st *Store) ToggleAccessList(listType string, enabled bool) {
 	if enabled {
 		val = "true"
 	}
-	_, err := st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ($1, $2) ON CONFLICT("key") DO UPDATE SET "value" = $3`, key, val, val)
+	_, err := st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ($1, $2) ON CONFLICT("key") DO UPDATE SET "value" = EXCLUDED."value"`, key, val)
 	if err != nil {
 		log.Printf("ToggleAccessList error (%s): %v", key, err)
 	}
@@ -945,23 +1118,23 @@ func (st *Store) GetGlobalAnnouncements() []GlobalAnnouncement {
 
 func (st *Store) AddGlobalAnnouncement(message string) {
 	announcements := st.GetGlobalAnnouncements()
-	
+
 	newAnn := GlobalAnnouncement{
 		ID:      fmt.Sprintf("%d", time.Now().UnixNano()),
 		Message: message,
 		Date:    time.Now().Format(time.RFC3339),
 	}
-	
+
 	// Add to beginning of array
 	announcements = append([]GlobalAnnouncement{newAnn}, announcements...)
-	
+
 	// Limit to 3 items
 	if len(announcements) > 3 {
 		announcements = announcements[:3]
 	}
-	
+
 	b, _ := json.Marshal(announcements)
-	st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ('global_announcements', $1) ON CONFLICT("key") DO UPDATE SET "value" = $1`, string(b))
+	st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ('global_announcements', $1) ON CONFLICT("key") DO UPDATE SET "value" = EXCLUDED."value"`, string(b))
 }
 
 func (st *Store) RemoveGlobalAnnouncement(id string) {
@@ -972,9 +1145,9 @@ func (st *Store) RemoveGlobalAnnouncement(id string) {
 			filtered = append(filtered, a)
 		}
 	}
-	
+
 	b, _ := json.Marshal(filtered)
-	st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ('global_announcements', $1) ON CONFLICT("key") DO UPDATE SET "value" = $1`, string(b))
+	st.db.Exec(`INSERT INTO access_settings ("key", "value") VALUES ('global_announcements', $1) ON CONFLICT("key") DO UPDATE SET "value" = EXCLUDED."value"`, string(b))
 }
 
 func (st *Store) ClearGlobalAnnouncements() {
@@ -1022,9 +1195,8 @@ func (st *Store) SaveFTPConfig(userID, host, username, password string) error {
 	_, err = st.db.Exec(`
 		INSERT INTO user_ftp_configs (user_id, host, username, password)
 		VALUES ($1, $2, $3, $4)
-		ON CONFLICT(user_id) DO UPDATE SET host=$5, username=$6, password=$7`,
+		ON CONFLICT(user_id) DO UPDATE SET host = EXCLUDED.host, username = EXCLUDED.username, password = EXCLUDED.password`,
 		userID, host, username, encPassword,
-		host, username, encPassword,
 	)
 	return err
 }
@@ -1098,12 +1270,42 @@ func (st *Store) GetCloudConfig(userID string) (CloudConfig, error) {
 
 func (st *Store) SaveCloudConfig(userID string, c CloudConfig) error {
 	var err error
-	if c.Google != "" { c.Google, err = encrypt(st.encryptionKey, c.Google); if err != nil { return err } }
-	if c.Dropbox != "" { c.Dropbox, err = encrypt(st.encryptionKey, c.Dropbox); if err != nil { return err } }
-	if c.OneDrive != "" { c.OneDrive, err = encrypt(st.encryptionKey, c.OneDrive); if err != nil { return err } }
-	if c.Gofile != "" { c.Gofile, err = encrypt(st.encryptionKey, c.Gofile); if err != nil { return err } }
-	if c.Onefichier != "" { c.Onefichier, err = encrypt(st.encryptionKey, c.Onefichier); if err != nil { return err } }
-	if c.Pixeldrain != "" { c.Pixeldrain, err = encrypt(st.encryptionKey, c.Pixeldrain); if err != nil { return err } }
+	if c.Google != "" {
+		c.Google, err = encrypt(st.encryptionKey, c.Google)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Dropbox != "" {
+		c.Dropbox, err = encrypt(st.encryptionKey, c.Dropbox)
+		if err != nil {
+			return err
+		}
+	}
+	if c.OneDrive != "" {
+		c.OneDrive, err = encrypt(st.encryptionKey, c.OneDrive)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Gofile != "" {
+		c.Gofile, err = encrypt(st.encryptionKey, c.Gofile)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Onefichier != "" {
+		c.Onefichier, err = encrypt(st.encryptionKey, c.Onefichier)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Pixeldrain != "" {
+		c.Pixeldrain, err = encrypt(st.encryptionKey, c.Pixeldrain)
+		if err != nil {
+			return err
+		}
+	}
 
 	_, err = st.db.Exec(`
 		INSERT INTO user_cloud_configs (user_id, google_token, dropbox_token, onedrive_token, gofile_token, onefichier_token, pixeldrain_token)

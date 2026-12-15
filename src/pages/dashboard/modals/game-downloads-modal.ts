@@ -30,7 +30,7 @@ export function initGameDownloadsModal(onSuccessSwitch: () => void) {
     const uri = target.getAttribute('data-game-download-uri') || '';
     if (!uri) return;
 
-    toastInfo('Adding game download to Disbox...');
+    toastInfo('Adding game download to relais...');
     gameModal?.close();
 
     let res;
@@ -192,7 +192,7 @@ function filterAndRenderDownloads() {
                 ${dateBadge}
               </div>
             </div>
-            <button class="btn btn-primary btn-sm" data-game-download-uri="${escapeHtml(activeUri)}" style="flex-shrink: 0; align-self: center;" title="Download with Disbox">
+            <button class="btn btn-primary btn-sm" data-game-download-uri="${escapeHtml(activeUri)}" style="flex-shrink: 0; align-self: center;" title="Download with relais">
               ${icon('download', 14)}
               <span>Add</span>
             </button>

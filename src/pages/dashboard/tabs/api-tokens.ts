@@ -8,7 +8,7 @@ let tokens: TokenItem[] = [];
 let mcpActiveToken = '<YOUR_API_KEY>';
 let activeMcpFormat: 'http' | 'sse' | 'stdio' = 'http';
 
-function getDisboxOrigin(): string {
+function getRelaisOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
     return window.location.origin;
   }
@@ -20,11 +20,11 @@ function buildMcpConfigJson(format: 'http' | 'sse' | 'stdio', origin: string, ap
     return JSON.stringify(
       {
         mcpServers: {
-          disbox: {
-            command: '/path/to/disbox',
+          relais: {
+            command: '/path/to/relais',
             args: ['--mcp'],
             env: {
-              DISBOX_API_KEY: apiKey,
+              RELAIS_API_KEY: apiKey,
             },
           },
         },
@@ -34,11 +34,11 @@ function buildMcpConfigJson(format: 'http' | 'sse' | 'stdio', origin: string, ap
     );
   }
 
-  const url = format === 'http' ? `${origin}/v1/mcp` : `${origin}/v1/mcp/sse`;
+  const url = format === 'http' ? `${origin}/api/v1/mcp` : `${origin}/api/v1/mcp/sse`;
   return JSON.stringify(
     {
       mcpServers: {
-        disbox: {
+        relais: {
           url,
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -54,16 +54,16 @@ function buildMcpConfigJson(format: 'http' | 'sse' | 'stdio', origin: string, ap
 function buildMcpAiPrompt(origin: string, apiKey: string): string {
   const hasRealKey = apiKey !== '<YOUR_API_KEY>';
   const keyInstruction = hasRealKey
-    ? `Use this personal Disbox API token in the Authorization header:\n${apiKey}`
-    : `Replace <YOUR_API_KEY> with my personal Disbox API key (never invent a fake key; ask me for it if missing).`;
+    ? `Use this personal relais API token in the Authorization header:\n${apiKey}`
+    : `Replace <YOUR_API_KEY> with my personal relais API key (never invent a fake key; ask me for it if missing).`;
 
   return [
-    `Please configure the Disbox MCP (Model Context Protocol) server in my MCP client configuration (without overwriting my other existing MCP servers).`,
+    `Please configure the relais MCP (Model Context Protocol) server in my MCP client configuration (without overwriting my other existing MCP servers).`,
     ``,
     `Connection details:`,
-    `- Server name: disbox`,
-    `- Streamable HTTP URL (preferred for modern clients): ${origin}/v1/mcp`,
-    `- Legacy SSE URL (if this client only supports SSE): ${origin}/v1/mcp/sse`,
+    `- Server name: relais`,
+    `- Streamable HTTP URL (preferred for modern clients): ${origin}/api/v1/mcp`,
+    `- Legacy SSE URL (if this client only supports SSE): ${origin}/api/v1/mcp/sse`,
     `- Authentication header: Authorization: Bearer ${apiKey}`,
     ``,
     keyInstruction,
@@ -71,12 +71,12 @@ function buildMcpAiPrompt(origin: string, apiKey: string): string {
     `JSON snippet (Streamable HTTP):`,
     buildMcpConfigJson('http', origin, apiKey),
     ``,
-    `After editing the MCP config file, validate JSON syntax, connect/reload the MCP server, and run tools/list (or call disbox_get_queue) to verify Disbox MCP tools are working.`,
+    `After editing the MCP config file, validate JSON syntax, connect/reload the MCP server, and run tools/list (or call relais_get_queue) to verify relais MCP tools are working.`,
   ].join('\n');
 }
 
 function renderMcpGuide() {
-  const origin = getDisboxOrigin();
+  const origin = getRelaisOrigin();
   const originEl = document.getElementById('api-guide-origin');
   const httpEl = document.getElementById('mcp-url-http');
   const sseEl = document.getElementById('mcp-url-sse');
@@ -85,8 +85,8 @@ function renderMcpGuide() {
   const statusEl = document.getElementById('mcp-token-status');
 
   if (originEl) originEl.textContent = origin;
-  if (httpEl) httpEl.textContent = `${origin}/v1/mcp`;
-  if (sseEl) sseEl.textContent = `${origin}/v1/mcp/sse`;
+  if (httpEl) httpEl.textContent = `${origin}/api/v1/mcp`;
+  if (sseEl) sseEl.textContent = `${origin}/api/v1/mcp/sse`;
   if (promptEl) promptEl.textContent = buildMcpAiPrompt(origin, mcpActiveToken);
   if (configEl) configEl.textContent = buildMcpConfigJson(activeMcpFormat, origin, mcpActiveToken);
   if (statusEl) {
@@ -100,17 +100,17 @@ function initMcpGuide() {
   renderMcpGuide();
 
   document.getElementById('btn-copy-mcp-http')?.addEventListener('click', async () => {
-    await copyToClipboard(`${getDisboxOrigin()}/v1/mcp`);
+    await copyToClipboard(`${getRelaisOrigin()}/api/v1/mcp`);
     toastSuccess('Streamable HTTP endpoint copied!');
   });
 
   document.getElementById('btn-copy-mcp-sse')?.addEventListener('click', async () => {
-    await copyToClipboard(`${getDisboxOrigin()}/v1/mcp/sse`);
+    await copyToClipboard(`${getRelaisOrigin()}/api/v1/mcp/sse`);
     toastSuccess('Legacy SSE endpoint copied!');
   });
 
   document.getElementById('btn-copy-mcp-prompt')?.addEventListener('click', async () => {
-    await copyToClipboard(buildMcpAiPrompt(getDisboxOrigin(), mcpActiveToken));
+    await copyToClipboard(buildMcpAiPrompt(getRelaisOrigin(), mcpActiveToken));
     toastSuccess(
       mcpActiveToken === '<YOUR_API_KEY>'
         ? 'AI setup prompt copied! Replace <YOUR_API_KEY> with your token before sending.'
@@ -119,7 +119,7 @@ function initMcpGuide() {
   });
 
   document.getElementById('btn-copy-mcp-config')?.addEventListener('click', async () => {
-    await copyToClipboard(buildMcpConfigJson(activeMcpFormat, getDisboxOrigin(), mcpActiveToken));
+    await copyToClipboard(buildMcpConfigJson(activeMcpFormat, getRelaisOrigin(), mcpActiveToken));
     toastSuccess('MCP JSON configuration copied!');
   });
 
@@ -176,7 +176,7 @@ export function initApiTokensTab() {
   });
 
   btnConfirm?.addEventListener('click', async () => {
-    const name = nameInput?.value.trim() || 'Disbox Token';
+    const name = nameInput?.value.trim() || 'relais Token';
     toastInfo('Generating API token...');
 
     const res = await createToken(name);
@@ -285,7 +285,7 @@ export async function loadTokens() {
       <div class="empty-state">
         <div class="empty-state-icon">${icon('key', 40)}</div>
         <div class="empty-state-title">No API Tokens</div>
-        <div class="empty-state-desc">Generate a personal API token to access the Disbox REST API securely from scripts and CLI tools.</div>
+        <div class="empty-state-desc">Generate a personal API token to access the relais REST API securely from scripts and CLI tools.</div>
         <div class="empty-state-actions">
           <button class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-create-token')?.click()">
             ${icon('plus', 14)}
@@ -329,7 +329,7 @@ export async function loadTokens() {
                 t.last_used_at
                   ? `
                 <span class="meta-dot"></span>
-                <span class="token-meta-item" style="color: #60a5fa;">
+                <span class="token-meta-item" style="color: var(--accent-emerald);">
                   ${icon('zap', 12)}
                   <span>Used ${formatRelativeTime(t.last_used_at)}</span>
                 </span>

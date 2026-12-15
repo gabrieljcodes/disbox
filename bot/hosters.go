@@ -2,8 +2,8 @@ package bot
 
 import (
 	"fmt"
+	"relais/torbox"
 	"strings"
-	"torbox-discord-bot/torbox"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -30,9 +30,9 @@ func (b *Bot) handleHosters(s *discordgo.Session, i *discordgo.InteractionCreate
 
 	if len(hosters) == 0 {
 		embed := &discordgo.MessageEmbed{
-			Title:       "📋 Hosters",
-			Description: "No hosters available at the moment.",
-			Color:       0x3498db,
+			Title:       "relais · Hosters Registry",
+			Description: "```text\nStatus:  [○ NO HOSTERS AVAILABLE]\n```",
+			Color:       embedColorNeutral,
 		}
 		s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
 			Embeds: &[]*discordgo.MessageEmbed{embed},
@@ -60,38 +60,29 @@ func createHostersEmbed(hosters []torbox.HosterInfo, page, totalPages int) *disc
 	pageHosters := hosters[start:end]
 
 	embed := &discordgo.MessageEmbed{
-		Title:       "🌐 TorBox Hosters",
-		Description: fmt.Sprintf("Available file hosters and direct download sites\n\nPage %d of %d", page, totalPages),
-		Color:       0x3498db,
+		Title:       "relais · TorBox Hosters",
+		Description: fmt.Sprintf("```text\nPage:  %d / %d\n```", page, totalPages),
+		Color:       embedColorNeutral,
 		Fields:      []*discordgo.MessageEmbedField{},
 	}
 
 	for _, hoster := range pageHosters {
-		statusEmoji := "❌"
-		statusText := "Offline"
+		statusText := "[▲ OFFLINE]"
 		if hoster.Status {
-			statusEmoji = "✅"
-			statusText = "Online"
+			statusText = "[● ONLINE]"
 		}
 
-		// Format bandwidth limits
 		dailyBandwidth := formatBytes(hoster.DailyBandwidthLimit)
 		dailyBandwidthUsed := formatBytes(hoster.DailyBandwidthUsed)
 		perLinkSize := formatBytes(hoster.PerLinkSizeLimit)
 
-		// Build domains list (limit to 3 domains)
 		domainsList := strings.Join(hoster.Domains[:min(3, len(hoster.Domains))], ", ")
 		if len(hoster.Domains) > 3 {
-			domainsList += fmt.Sprintf(" (+%d more)", len(hoster.Domains)-3)
+			domainsList += fmt.Sprintf(" (+%d)", len(hoster.Domains)-3)
 		}
 
-		fieldValue := fmt.Sprintf(
-			"%s **Status:** %s\n"+
-				"🌍 **Domains:** %s\n"+
-				"🔗 **Daily Links:** %d/%d used\n"+
-				"📊 **Daily Bandwidth:** %s/%s used\n"+
-				"📦 **Max File Size:** %s",
-			statusEmoji,
+		block := fmt.Sprintf(
+			"Status:     %s\nDomains:    %s\nLinks/Day:  %d / %d\nBandwidth:  %s / %s\nMax File:   %s",
 			statusText,
 			domainsList,
 			hoster.DailyLinkUsed,
@@ -100,14 +91,13 @@ func createHostersEmbed(hosters []torbox.HosterInfo, page, totalPages int) *disc
 			dailyBandwidth,
 			perLinkSize,
 		)
-
 		if hoster.Note != nil && *hoster.Note != "" {
-			fieldValue += fmt.Sprintf("\n💡 **Note:** %s", *hoster.Note)
+			block += fmt.Sprintf("\nNote:       %s", *hoster.Note)
 		}
 
 		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-			Name:   fmt.Sprintf("**%s**", hoster.Name),
-			Value:  fieldValue,
+			Name:   hoster.Name,
+			Value:  fmt.Sprintf("```text\n%s\n```", block),
 			Inline: false,
 		})
 	}
@@ -134,15 +124,15 @@ func createHostersButtons(currentPage, totalPages int) []discordgo.MessageCompon
 	}
 
 	leftButton := discordgo.Button{
-		Label:    "⬅️",
-		Style:    discordgo.PrimaryButton,
+		Label:    "Previous",
+		Style:    discordgo.SecondaryButton,
 		CustomID: fmt.Sprintf("hosters_prev_%d", currentPage),
 		Disabled: currentPage <= 1,
 	}
 
 	rightButton := discordgo.Button{
-		Label:    "➡️",
-		Style:    discordgo.PrimaryButton,
+		Label:    "Next",
+		Style:    discordgo.SecondaryButton,
 		CustomID: fmt.Sprintf("hosters_next_%d", currentPage),
 		Disabled: currentPage >= totalPages,
 	}
@@ -204,9 +194,9 @@ func (b *Bot) handleSearchHoster(s *discordgo.Session, i *discordgo.InteractionC
 
 	if foundHoster == nil {
 		embed := &discordgo.MessageEmbed{
-			Title:       "🔍 Hoster Not Found",
-			Description: fmt.Sprintf("No hoster found matching **\"%s\"**\n\nTry using `/hosters` to see all available hosters.", searchQuery),
-			Color:       0xff9800,
+			Title:       "relais · Hoster Not Found",
+			Description: fmt.Sprintf("```text\nQuery:   %s\nStatus:  [▲ NO MATCH]\nHint:    Run /hosters to list all supported providers\n```", searchQuery),
+			Color:       embedColorAmber,
 		}
 		s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
 			Embeds: &[]*discordgo.MessageEmbed{embed},
@@ -223,16 +213,13 @@ func (b *Bot) handleSearchHoster(s *discordgo.Session, i *discordgo.InteractionC
 }
 
 func createDetailedHosterEmbed(hoster *torbox.HosterInfo) *discordgo.MessageEmbed {
-	statusEmoji := "❌"
-	statusText := "Offline"
-	statusColor := 0xff0000
+	statusText := "[▲ OFFLINE]"
+	statusColor := embedColorAmber
 	if hoster.Status {
-		statusEmoji = "✅"
-		statusText = "Online"
-		statusColor = 0x00ff00
+		statusText = "[● ONLINE]"
+		statusColor = embedColorEmerald
 	}
 
-	// Format bandwidth limits
 	dailyBandwidth := formatBytes(hoster.DailyBandwidthLimit)
 	dailyBandwidthUsed := formatBytes(hoster.DailyBandwidthUsed)
 	bandwidthPercentage := 0.0
@@ -242,101 +229,56 @@ func createDetailedHosterEmbed(hoster *torbox.HosterInfo) *discordgo.MessageEmbe
 
 	perLinkSize := formatBytes(hoster.PerLinkSizeLimit)
 
-	// Link usage percentage
 	linkPercentage := 0.0
 	if hoster.DailyLinkLimit > 0 {
 		linkPercentage = (float64(hoster.DailyLinkUsed) / float64(hoster.DailyLinkLimit)) * 100
 	}
 
+	nsfwText := "No"
+	if hoster.NSFW {
+		nsfwText = "Yes"
+	}
+
+	block := fmt.Sprintf(
+		"Status:     %s\nType:       %s\nNSFW:       %s\nLinks/Day:  %d / %d (%.1f%%)\nBandwidth:  %s / %s (%.1f%%)\nMax File:   %s",
+		statusText,
+		hoster.Type,
+		nsfwText,
+		hoster.DailyLinkUsed, hoster.DailyLinkLimit, linkPercentage,
+		dailyBandwidthUsed, dailyBandwidth, bandwidthPercentage,
+		perLinkSize,
+	)
+	if hoster.Note != nil && *hoster.Note != "" {
+		block += fmt.Sprintf("\nNote:       %s", *hoster.Note)
+	}
+
+	allDomains := strings.Join(hoster.Domains, ", ")
+	if len(allDomains) > 950 {
+		allDomains = allDomains[:947] + "..."
+	}
+
 	embed := &discordgo.MessageEmbed{
-		Title:       fmt.Sprintf("🌐 %s", hoster.Name),
-		Description: fmt.Sprintf("%s **Status:** %s", statusEmoji, statusText),
+		Title:       fmt.Sprintf("relais · Hoster · %s", hoster.Name),
+		Description: fmt.Sprintf("```text\n%s\n```", block),
 		Color:       statusColor,
 		Thumbnail: &discordgo.MessageEmbedThumbnail{
 			URL: hoster.Icon,
 		},
-		Fields: []*discordgo.MessageEmbedField{},
-	}
-
-	// Basic Info
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "🔗 Website",
-		Value:  fmt.Sprintf("[Visit Website](%s)", hoster.URL),
-		Inline: false,
-	})
-
-	// Domains
-	allDomains := strings.Join(hoster.Domains, "\n• ")
-	if len(allDomains) > 1024 {
-		allDomains = allDomains[:1021] + "..."
-	}
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   fmt.Sprintf("🌍 Supported Domains (%d)", len(hoster.Domains)),
-		Value:  "• " + allDomains,
-		Inline: false,
-	})
-
-	// Type
-	typeEmoji := "📦"
-	if hoster.Type == "hoster" {
-		typeEmoji = "🗄️"
-	}
-	// Capitalize first letter
-	typeText := hoster.Type
-	if len(typeText) > 0 {
-		typeText = strings.ToUpper(string(typeText[0])) + typeText[1:]
-	}
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "📋 Type",
-		Value:  fmt.Sprintf("%s %s", typeEmoji, typeText),
-		Inline: true,
-	})
-
-	// NSFW
-	nsfwEmoji := "✅"
-	nsfwText := "Yes"
-	if !hoster.NSFW {
-		nsfwEmoji = "❌"
-		nsfwText = "No"
-	}
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "🔞 NSFW",
-		Value:  fmt.Sprintf("%s %s", nsfwEmoji, nsfwText),
-		Inline: true,
-	})
-
-	// Daily Links
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "🔗 Daily Links",
-		Value:  fmt.Sprintf("%d / %d used (%.1f%%)", hoster.DailyLinkUsed, hoster.DailyLinkLimit, linkPercentage),
-		Inline: false,
-	})
-
-	// Daily Bandwidth
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "📊 Daily Bandwidth",
-		Value:  fmt.Sprintf("%s / %s used (%.1f%%)", dailyBandwidthUsed, dailyBandwidth, bandwidthPercentage),
-		Inline: false,
-	})
-
-	// Max File Size
-	embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-		Name:   "📦 Max File Size per Link",
-		Value:  perLinkSize,
-		Inline: true,
-	})
-
-	// Note (if exists)
-	if hoster.Note != nil && *hoster.Note != "" {
-		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
-			Name:   "💡 Note",
-			Value:  *hoster.Note,
-			Inline: false,
-		})
-	}
-
-	embed.Footer = &discordgo.MessageEmbedFooter{
-		Text: fmt.Sprintf("Hoster ID: %d", hoster.ID),
+		Fields: []*discordgo.MessageEmbedField{
+			{
+				Name:   fmt.Sprintf("DOMAINS (%d)", len(hoster.Domains)),
+				Value:  fmt.Sprintf("```text\n%s\n```", allDomains),
+				Inline: false,
+			},
+			{
+				Name:   "ENDPOINT",
+				Value:  hoster.URL,
+				Inline: false,
+			},
+		},
+		Footer: &discordgo.MessageEmbedFooter{
+			Text: fmt.Sprintf("Hoster ID: %d · relais", hoster.ID),
+		},
 	}
 
 	return embed

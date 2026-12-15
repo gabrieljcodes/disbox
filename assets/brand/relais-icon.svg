@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Symmetrical orbital rings behind the cube (exact +/-30 deg isometric axes) -->
+  <g stroke="#52525B" stroke-width="3.5" opacity="0.85">
+    <ellipse cx="128" cy="128" rx="114" ry="44" transform="rotate(-30 128 128)" />
+    <ellipse cx="128" cy="128" rx="114" ry="44" transform="rotate(30 128 128)" />
+  </g>
+
+  <!-- Obsidian hexagonal backing (frames the white wireframe cleanly on light & dark backgrounds) -->
+  <polygon
+    points="128,40 204.21,84 204.21,172 128,216 51.79,172 51.79,84"
+    fill="#09090B"
+    stroke="#27272A"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Subtle rear cube depth struts -->
+  <g stroke="#27272A" stroke-width="3" stroke-linecap="round">
+    <line x1="128" y1="52" x2="128" y2="90" />
+    <line x1="62.18" y1="166" x2="95.09" y2="147" />
+    <line x1="193.82" y1="166" x2="160.91" y2="147" />
+  </g>
+
+  <!-- Outer isometric cube front struts (connecting cleanly into inner cube vertices) -->
+  <g stroke="#F2F2F2" stroke-width="6" stroke-linecap="round">
+    <line x1="62.18" y1="90" x2="95.09" y2="109" />
+    <line x1="193.82" y1="90" x2="160.91" y2="109" />
+    <line x1="128" y1="204" x2="128" y2="166" />
+  </g>
+
+  <!-- Outer isometric wireframe hexagon -->
+  <polygon
+    points="128,52 193.82,90 193.82,166 128,204 62.18,166 62.18,90"
+    stroke="#F2F2F2"
+    stroke-width="6.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Inner emerald relay core (exact 1:2 scale isometric cube) -->
+  <polygon
+    points="128,90 160.91,109 160.91,147 128,166 95.09,147 95.09,109"
+    fill="#10B981"
+    fill-opacity="0.14"
+    stroke="#10B981"
+    stroke-width="5.5"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M 95.09 109 L 128 128 L 160.91 109 M 128 128 L 128 166"
+    stroke="#10B981"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

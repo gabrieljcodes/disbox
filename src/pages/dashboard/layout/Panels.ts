@@ -3,83 +3,93 @@ import { buildLanguageSelectOptions } from '../../../utils/languages';
 
 export function renderPanels(): string {
   return `
-    <!-- ═══ TAB 1: HISTORY (TorBox 2-Column Dashboard) ═══ -->
+    <!-- ═══ TAB 1: DOWNLOADS (3-Zone Gravure & Relay Console) ═══ -->
     <div class="tab-panel active" id="panel-history">
       <div class="dashboard-layout-2col">
-        <!-- ── Left Column: Live Speed Graph & Stats ── -->
-        <div class="dashboard-sidebar-panel">
-          <!-- Live Speed Graph -->
-          <div class="speed-graph-card">
-            <div class="speed-graph-header">
-              <div class="speed-graph-title">
-                ${icon('activity', 16, '#10b981')}
-                <span>Download Speed</span>
-              </div>
-              <div class="live-speed-indicator">
-                <span class="pulse-dot"></span>
-                <span id="graph-live-speed">0 B/s</span>
-              </div>
-            </div>
+        <!-- ── Zone 2: Left Telemetry Column (~248px) ── -->
+        <aside class="dashboard-sidebar-panel" aria-label="Relay telemetry">
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">THROUGHPUT</div>
             <div class="speed-graph-canvas-wrap">
-              <canvas id="download-speed-canvas" width="280" height="155"></canvas>
+              <canvas id="download-speed-canvas" width="212" height="88"></canvas>
+            </div>
+            <div class="throughput-readout mono" id="graph-live-speed">0 B/s</div>
+            <div class="throughput-sub mono">
+              <span>PEAK: <span id="graph-peak-speed">0 B/s</span></span>
+              <span class="meta-sep">·</span>
+              <span>CACHE SPEED</span>
             </div>
           </div>
 
-          <!-- Quick Metrics 2x2 -->
-          <div class="sidebar-metrics-grid">
-            <div class="sidebar-metric-box">
-              <span class="sidebar-metric-label">Active</span>
-              <span class="sidebar-metric-val" id="metric-active-downloads" style="color: var(--status-active);">0</span>
-            </div>
-            <div class="sidebar-metric-box">
-              <span class="sidebar-metric-label">Completed</span>
-              <span class="sidebar-metric-val" id="metric-completed" style="color: var(--brand-green-light);">0</span>
-            </div>
-            <div class="sidebar-metric-box">
-              <span class="sidebar-metric-label">Total Items</span>
-              <span class="sidebar-metric-val" id="metric-total-downloads">0</span>
-            </div>
-            <div class="sidebar-metric-box">
-              <span class="sidebar-metric-label">Bandwidth</span>
-              <span class="sidebar-metric-val" id="metric-bandwidth">0 B</span>
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">METRICS</div>
+            <div class="sidebar-metrics-grid">
+              <div class="sidebar-metric-box">
+                <span class="sidebar-metric-label"><span class="metric-dot-emerald"></span>ACTIVE</span>
+                <span class="sidebar-metric-val" id="metric-active-downloads">0</span>
+              </div>
+              <div class="sidebar-metric-box">
+                <span class="sidebar-metric-label">QUEUED</span>
+                <span class="sidebar-metric-val" id="metric-queued-downloads">0</span>
+              </div>
+              <div class="sidebar-metric-box">
+                <span class="sidebar-metric-label">COMPLETED</span>
+                <span class="sidebar-metric-val" id="metric-completed">0</span>
+              </div>
+              <div class="sidebar-metric-box">
+                <span class="sidebar-metric-label">TOTAL TRAFFIC</span>
+                <span class="sidebar-metric-val" id="metric-bandwidth">0 B</span>
+              </div>
+              <div class="sidebar-metric-box sidebar-metric-wide">
+                <span class="sidebar-metric-label">CACHE HIT RATE</span>
+                <span class="sidebar-metric-val" id="metric-cache-rate">—</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- ── Right Column: Downloads Header & List ── -->
-        <div class="dashboard-main-panel">
+          <div class="sidebar-section" id="sidebar-cloud-exports-section" style="display: none;">
+            <div class="sidebar-section-label">CLOUD EXPORTS</div>
+            <div class="cloud-exports-list" id="cloud-exports-list"></div>
+          </div>
+        </aside>
+
+        <!-- ── Zone 3: Central Transfers Contact Sheet ── -->
+        <section class="dashboard-main-panel" aria-label="Transfers list">
           <!-- Toolbar -->
-          <div class="toolbar">
+          <div class="toolbar relais-toolbar">
             <div class="toolbar-search">
               <span class="search-icon">
-                ${icon('search', 16)}
+                ${icon('search', 14)}
               </span>
-              <input type="text" id="history-search" class="input" placeholder="Search history by name, source or token..." aria-label="Search history">
+              <input type="text" id="history-search" class="input" placeholder="Search transfers by name, magnet, or hash..." aria-label="Search transfers">
+              <kbd class="search-kbd" title="Press / to focus search">/</kbd>
             </div>
 
-            <select class="select" id="history-filter-status" aria-label="Filter by status">
-              <option value="all">Status: All</option>
-              <option value="active">Active / Downloading</option>
-              <option value="completed">Completed</option>
-              <option value="error">Failed / Error</option>
-            </select>
+            <div class="toolbar-controls">
+              <select class="select" id="history-filter-status" aria-label="Filter by status">
+                <option value="all">Status: All</option>
+                <option value="active">Status: Active</option>
+                <option value="completed">Status: Ready</option>
+                <option value="error">Status: Failed</option>
+              </select>
 
-            <select class="select" id="history-filter-type" aria-label="Filter by type">
-              <option value="all">Type: All</option>
-              <option value="torrent">Torrent</option>
-              <option value="webdl">WebDL / Direct</option>
-            </select>
+              <select class="select" id="history-filter-type" aria-label="Filter by type">
+                <option value="all">Type: All</option>
+                <option value="torrent">Type: Torrent</option>
+                <option value="webdl">Type: Web DL</option>
+              </select>
 
-            <select class="select" id="history-sort" aria-label="Sort history items">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="largest">Largest first</option>
-              <option value="smallest">Smallest first</option>
-            </select>
+              <select class="select" id="history-sort" aria-label="Sort transfers">
+                <option value="newest">Sort: Newest First</option>
+                <option value="oldest">Sort: Oldest First</option>
+                <option value="largest">Sort: Largest First</option>
+                <option value="smallest">Sort: Smallest First</option>
+              </select>
 
-            <button class="btn btn-secondary btn-sm" id="btn-refresh-history" title="Refresh history (R)" aria-label="Refresh history">
-              ${icon('refresh', 14)}
-            </button>
+              <button class="btn btn-secondary btn-icon btn-sm" id="btn-refresh-history" title="Refresh transfers (R)" aria-label="Refresh transfers">
+                ${icon('refresh', 14)}
+              </button>
+            </div>
 
             <div class="bulk-actions-group" id="bulk-actions-group" style="display: none;">
               <button class="btn btn-primary btn-sm" id="btn-mass-download" aria-label="Download selected">
@@ -94,19 +104,22 @@ export function renderPanels(): string {
             </div>
           </div>
 
-          <!-- History Items Container -->
+          <!-- Contact Sheet Transfers Container -->
           <div class="torbox-downloads-list" id="history-items-container">
             <div class="empty-state">
               <div class="spinner"></div>
-              <p>Loading download history...</p>
+              <p>Loading transfers...</p>
             </div>
           </div>
-        </div>
+
+          <!-- Pagination Footer -->
+          <div class="relais-pagination-bar" id="history-pagination-bar" style="display: none;"></div>
+        </section>
       </div>
     </div>
 
     <!-- ═══ TAB 2: QUEUE ═══ -->
-    <div class="tab-panel" id="panel-queue">
+    <div class="tab-panel relais-subpanel" id="panel-queue">
       <div class="card mb-lg">
         <div class="section-header between" style="margin-bottom: 0;">
           <div class="section-title-group">
@@ -129,7 +142,7 @@ export function renderPanels(): string {
     </div>
 
     <!-- ═══ TAB 3: ADD DOWNLOAD ═══ -->
-    <div class="tab-panel" id="panel-add">
+    <div class="tab-panel relais-subpanel" id="panel-add">
       <div class="form-max-w">
         <!-- Unified Add Download Card -->
         <div class="card">
@@ -186,7 +199,7 @@ export function renderPanels(): string {
     </div>
 
     <!-- ═══ TAB 4: SEARCH ═══ -->
-    <div class="tab-panel" id="panel-search">
+    <div class="tab-panel relais-subpanel" id="panel-search">
       <div class="toolbar mb-lg">
         <select class="select" id="search-category" style="width: 180px;" aria-label="Search category">
           <option value="torrent">Torrents</option>
@@ -217,7 +230,7 @@ export function renderPanels(): string {
     </div>
 
     <!-- ═══ TAB 5: API TOKENS ═══ -->
-    <div class="tab-panel" id="panel-api">
+    <div class="tab-panel relais-subpanel" id="panel-api">
       <div class="api-header-card mb-lg">
         <div class="section-header between" style="margin-bottom: 0;">
           <div class="api-header-left">
@@ -229,11 +242,11 @@ export function renderPanels(): string {
                 <h2 class="card-title" style="margin: 0;">Personal API Tokens</h2>
                 <span class="token-count-pill" id="token-count-badge">0 tokens</span>
               </div>
-              <p class="card-subtitle" style="margin-top: 4px;">Generate API keys to authenticate with Disbox programmatically.</p>
+              <p class="card-subtitle" style="margin-top: 4px;">Generate API keys to authenticate with relais programmatically.</p>
             </div>
           </div>
           <div class="api-header-actions">
-            <a href="/scalar/index.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" title="Explore Interactive API Docs">
+            <a href="/api/v1/docs" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" title="Explore Interactive API Docs">
               ${icon('code', 14)}
               <span>API Reference</span>
             </a>
@@ -316,7 +329,7 @@ export function renderPanels(): string {
         </p>
         <div class="api-guide-code">
           <span class="comment"># Example: Fetch user profile & download statistics</span><br>
-          curl -s -H <span class="token-highlight">"Authorization: Bearer &lt;YOUR_API_KEY&gt;"</span> <span id="api-guide-origin">http://localhost:8080</span>/v1/user/profile
+          curl -s -H <span class="token-highlight">"Authorization: Bearer &lt;YOUR_API_KEY&gt;"</span> <span id="api-guide-origin">http://localhost:8080</span>/api/v1/transfers
         </div>
       </div>
 
@@ -324,11 +337,11 @@ export function renderPanels(): string {
       <div class="mcp-guide-card">
         <div class="section-header between" style="margin-bottom: 10px; gap: 10px; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <div class="mcp-icon-badge">${icon('zap', 16, '#818cf8')}</div>
+            <div class="mcp-icon-badge">${icon('zap', 16, '#10B981')}</div>
             <div>
               <h4 style="margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary);">Model Context Protocol (MCP) for AI Assistants</h4>
               <p style="margin: 2px 0 0 0; font-size: 12px; color: var(--text-secondary);">
-                Connect Claude Desktop, Cursor, Antigravity, Windsurf, VS Code, or Open WebUI directly to your Disbox account.
+                Connect Claude Desktop, Cursor, Antigravity, Windsurf, VS Code, or Open WebUI directly to your relais account.
               </p>
             </div>
           </div>
@@ -339,7 +352,7 @@ export function renderPanels(): string {
           <div class="mcp-endpoint-row">
             <div class="mcp-endpoint-meta">
               <span class="mcp-endpoint-label">Streamable HTTP <span class="badge badge-success" style="font-size: 10px;">Recommended</span></span>
-              <code class="mcp-endpoint-url" id="mcp-url-http">http://localhost:8080/v1/mcp</code>
+              <code class="mcp-endpoint-url" id="mcp-url-http">http://localhost:8080/api/v1/mcp</code>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-mcp-http" title="Copy Streamable HTTP endpoint">
               ${icon('copy', 13)} Copy URL
@@ -348,7 +361,7 @@ export function renderPanels(): string {
           <div class="mcp-endpoint-row">
             <div class="mcp-endpoint-meta">
               <span class="mcp-endpoint-label">Legacy SSE</span>
-              <code class="mcp-endpoint-url" id="mcp-url-sse">http://localhost:8080/v1/mcp/sse</code>
+              <code class="mcp-endpoint-url" id="mcp-url-sse">http://localhost:8080/api/v1/mcp/sse</code>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-mcp-sse" title="Copy Legacy SSE endpoint">
               ${icon('copy', 13)} Copy URL
@@ -360,7 +373,7 @@ export function renderPanels(): string {
         <div class="mcp-subblock">
           <div class="section-header between" style="margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 6px;">
-              ${icon('code', 14, '#818cf8')}
+              ${icon('code', 14, '#10B981')}
               <span style="font-size: 12px; font-weight: 600; color: var(--text-primary);">Ready-to-Send AI Setup Prompt</span>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btn-copy-mcp-prompt">
@@ -368,7 +381,7 @@ export function renderPanels(): string {
             </button>
           </div>
           <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 8px 0;">
-            Paste this prompt into Claude, Cursor, Windsurf, or Antigravity so your AI configures Disbox MCP for you automatically:
+            Paste this prompt into Claude, Cursor, Windsurf, or Antigravity so your AI configures relais MCP for you automatically:
           </p>
           <pre class="mcp-prompt-box" id="mcp-ai-prompt"></pre>
         </div>
@@ -391,27 +404,27 @@ export function renderPanels(): string {
         <div class="mcp-tools-footer">
           <span style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">14 Available MCP Tools:</span>
           <div class="mcp-tools-grid">
-            <span class="mcp-tool-pill" title="Search movies, series & anime torrents">disbox_search_media</span>
-            <span class="mcp-tool-pill" title="Resolve TMDB metadata">disbox_search_tmdb</span>
-            <span class="mcp-tool-pill" title="Search AniList anime catalog">disbox_search_anime</span>
-            <span class="mcp-tool-pill" title="Search IGDB video games">disbox_search_games</span>
-            <span class="mcp-tool-pill" title="Search Hydra & scraper game downloads">disbox_get_game_downloads</span>
-            <span class="mcp-tool-pill" title="Queue magnet/torrent download">disbox_add_torrent</span>
-            <span class="mcp-tool-pill" title="Queue hoster/debrid link">disbox_add_webdl</span>
-            <span class="mcp-tool-pill" title="List downloads, links & live progress">disbox_get_history</span>
-            <span class="mcp-tool-pill" title="Check queue, slots & active jobs">disbox_get_queue</span>
-            <span class="mcp-tool-pill" title="Inspect files & file_id inside downloads">disbox_get_download_files</span>
-            <span class="mcp-tool-pill" title="Remove a download">disbox_remove_download</span>
-            <span class="mcp-tool-pill" title="Check supported debrid hosters">disbox_get_hosters</span>
-            <span class="mcp-tool-pill" title="Upload download to FTP server">disbox_send_ftp</span>
-            <span class="mcp-tool-pill" title="Upload to Drive/Dropbox/Gofile/etc.">disbox_send_cloud</span>
+            <span class="mcp-tool-pill" title="Search movies, series & anime torrents">relais_search_media</span>
+            <span class="mcp-tool-pill" title="Resolve TMDB metadata">relais_search_tmdb</span>
+            <span class="mcp-tool-pill" title="Search AniList anime catalog">relais_search_anime</span>
+            <span class="mcp-tool-pill" title="Search IGDB video games">relais_search_games</span>
+            <span class="mcp-tool-pill" title="Search Hydra & scraper game downloads">relais_get_game_downloads</span>
+            <span class="mcp-tool-pill" title="Queue magnet/torrent download">relais_add_torrent</span>
+            <span class="mcp-tool-pill" title="Queue hoster/debrid link">relais_add_webdl</span>
+            <span class="mcp-tool-pill" title="List downloads, links & live progress">relais_get_history</span>
+            <span class="mcp-tool-pill" title="Check queue, slots & active jobs">relais_get_queue</span>
+            <span class="mcp-tool-pill" title="Inspect files & file_id inside downloads">relais_get_download_files</span>
+            <span class="mcp-tool-pill" title="Remove a download">relais_remove_download</span>
+            <span class="mcp-tool-pill" title="Check supported debrid hosters">relais_get_hosters</span>
+            <span class="mcp-tool-pill" title="Upload download to FTP server">relais_send_ftp</span>
+            <span class="mcp-tool-pill" title="Upload to Drive/Dropbox/Gofile/etc.">relais_send_cloud</span>
           </div>
         </div>
       </div>
     </div>
 
     <!-- ═══ TAB 6: ADMIN PANEL ═══ -->
-    <div class="tab-panel" id="panel-admin">
+    <div class="tab-panel relais-subpanel" id="panel-admin">
       <!-- Admin Subtabs Navigation -->
       <div class="admin-subtabs">
         <button class="admin-subtab active" data-admin-subtab="users">Users & Access</button>
@@ -429,7 +442,7 @@ export function renderPanels(): string {
             <label class="toggle-item">
               <div class="toggle-info">
                 <span class="toggle-title">Whitelist Mode</span>
-                <span class="toggle-desc">Only explicitly whitelisted users or role-synced members can access Disbox</span>
+                <span class="toggle-desc">Only explicitly whitelisted users or role-synced members can access relais</span>
               </div>
               <span class="switch">
                 <input type="checkbox" id="admin-toggle-whitelist" aria-label="Toggle Whitelist Mode">
@@ -439,7 +452,7 @@ export function renderPanels(): string {
             <label class="toggle-item">
               <div class="toggle-info">
                 <span class="toggle-title">Blacklist Mode</span>
-                <span class="toggle-desc">Blocks explicitly blacklisted users from accessing Disbox</span>
+                <span class="toggle-desc">Blocks explicitly blacklisted users from accessing relais</span>
               </div>
               <span class="switch">
                 <input type="checkbox" id="admin-toggle-blacklist" aria-label="Toggle Blacklist Mode">

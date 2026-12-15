@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"torbox-discord-bot/torbox"
+	"relais/torbox"
 )
 
 type QueuedDownload struct {
 	ID        string
-	userID string
+	userID    string
 	Username  string
 	Avatar    string
 	Type      string // "torrent", "torrent_file", "webdl"
@@ -87,7 +87,7 @@ type DownloadManager struct {
 	globalSlots int
 	activeCount map[int]int    // active downloads per client index
 	userActive  map[string]int // active downloads per discord user
-	
+
 	globalBandwidthLimit int64
 	globalBandwidthUsed  int64
 }
@@ -169,7 +169,7 @@ func (dm *DownloadManager) RefreshBandwidthUsage() {
 				used += b.BytesDownloaded
 			}
 		}
-		
+
 		clientUsage[i] = used
 		totalUsed += used
 	}
@@ -680,7 +680,7 @@ func (dm *DownloadManager) Submit(qd *QueuedDownload) (*QueuedDownload, error) {
 	if availableSlots > 0 {
 		limitStr := dm.server.GetSetting("max_concurrent_per_user", "0")
 		limit, _ := strconv.Atoi(limitStr)
-		
+
 		dm.mu.Lock()
 		userActive := dm.userActive[qd.userID]
 		dm.mu.Unlock()
@@ -708,7 +708,7 @@ func (dm *DownloadManager) Submit(qd *QueuedDownload) (*QueuedDownload, error) {
 	dm.mu.Lock()
 	dm.queue = append(dm.queue, qd)
 	dm.mu.Unlock()
-	
+
 	// Force a dispatch attempt immediately
 	go dm.tryDispatch()
 
@@ -728,7 +728,7 @@ func (dm *DownloadManager) processQueue() {
 			var toRemove []int
 			for i, qd := range dm.queue {
 				if qd.Status == "error" {
-					if now.Sub(qd.QueuedAt) > 10 * time.Second {
+					if now.Sub(qd.QueuedAt) > 10*time.Second {
 						toRemove = append(toRemove, i)
 					}
 				}
@@ -804,7 +804,7 @@ func (dm *DownloadManager) executeDownload(qd *QueuedDownload) error {
 	var err error
 	var clientIndex int
 	var proxyLink string
-	
+
 	if qd.Type == "torrent" {
 		apiResp, cIdx, e := dm.server.clientPool.AddTorrentWithFallback(qd.Link, qd.CacheOnly)
 		err = e
@@ -896,7 +896,7 @@ func (dm *DownloadManager) executeDownload(qd *QueuedDownload) error {
 	} else {
 		log.Printf("Download %s started successfully: %s", qd.ID, proxyLink)
 		qd.ProxyLink = proxyLink
-		
+
 		dm.mu.Lock()
 		// Remove from queue upon success so it moves seamlessly to History
 		for i, job := range dm.queue {

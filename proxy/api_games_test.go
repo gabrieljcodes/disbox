@@ -165,4 +165,3 @@ func TestFetchSourceWithFlareSolverr(t *testing.T) {
 		t.Errorf("expected title 'Peak Online Fix', got %q", items[0].Title)
 	}
 }
-

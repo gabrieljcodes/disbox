@@ -16,12 +16,12 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"relais/config"
+	"relais/torbox"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"torbox-discord-bot/config"
-	"torbox-discord-bot/torbox"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -46,6 +46,7 @@ var (
 	openapiBytes, _         = distFS.ReadFile("dist/openapi.yaml")
 	faviconBytes, _         = distFS.ReadFile("dist/favicon.ico")
 	iconTransparentBytes, _ = distFS.ReadFile("dist/icon_transparent.png")
+	logoSVGBytes, _         = distFS.ReadFile("dist/logo.svg")
 )
 
 type DownloadEntry struct {
@@ -151,7 +152,15 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(iconTransparentBytes)
 	})
+	mux.HandleFunc("/logo.svg", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+		w.Write(logoSVGBytes)
+	})
 	mux.HandleFunc("/v1/docs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(scalarBytes)
+	})
+	mux.HandleFunc("/api/v1/docs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(scalarBytes)
 	})
@@ -176,18 +185,65 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("/auth/login", s.handleAuthLogin)
 		mux.HandleFunc("/auth/callback", s.handleAuthCallback)
 		mux.HandleFunc("/auth/logout", s.handleAuthLogout)
-
-		// Redirect legacy /api/* to /v1/*
-		mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-			newPath := "/v1/" + strings.TrimPrefix(r.URL.Path, "/api/")
-			if r.URL.RawQuery != "" {
-				newPath += "?" + r.URL.RawQuery
-			}
-			http.Redirect(w, r, newPath, http.StatusTemporaryRedirect)
-		})
+		mux.HandleFunc("/api/v1/auth/login", s.handleAuthLogin)
+		mux.HandleFunc("/api/v1/auth/callback", s.handleAuthCallback)
+		mux.HandleFunc("/api/v1/auth/logout", s.handleAuthLogout)
 	}
 
-	// ─── Unified v1 API (session + token auth) ───
+	// ─── Canonical /api/v1/* REST Endpoints ───
+	mux.HandleFunc("/api/v1/auth/me", s.handleMe)
+	mux.HandleFunc("/api/v1/transfers", s.handleHistory)
+	mux.HandleFunc("/api/v1/transfers/progress", s.handleProgress)
+	mux.HandleFunc("/api/v1/transfers/torrent", s.handleAddTorrent)
+	mux.HandleFunc("/api/v1/transfers/torrent-file", s.handleAddTorrentFile)
+	mux.HandleFunc("/api/v1/transfers/webdl", s.handleAddWebdl)
+	mux.HandleFunc("/api/v1/transfers/remove", s.handleRemoveDownload)
+	mux.HandleFunc("/api/v1/transfers/remove-batch", s.handleRemoveDownloads)
+	mux.HandleFunc("/api/v1/transfers/rename", s.handleRenameDownload)
+	mux.HandleFunc("/api/v1/transfers/regenerate", s.handleRegenerate)
+	mux.HandleFunc("/api/v1/transfers/magnet-to-file", s.handleMagnetToFile)
+	mux.HandleFunc("/api/v1/transfers/export-data", s.handleExportData)
+
+	mux.HandleFunc("/api/v1/relay/status", s.handleRelayStatus)
+	mux.HandleFunc("/api/v1/relay/speedtest", s.handleSpeedtest)
+	mux.HandleFunc("/api/v1/relay/hosters", s.handleHosters)
+	mux.HandleFunc("/api/v1/relay/queue-status", s.handleQueueStatus)
+	mux.HandleFunc("GET /api/v1/relay/queue", s.handleQueueItems)
+	mux.HandleFunc("DELETE /api/v1/relay/queue/{id}", s.handleQueueRemove)
+	mux.HandleFunc("PATCH /api/v1/relay/queue/{id}/position", s.handleQueueMove)
+	mux.HandleFunc("/api/v1/relay/ftp/send", s.handleFtpSend)
+	mux.HandleFunc("/api/v1/relay/integration/", s.handleIntegration)
+
+	mux.HandleFunc("/api/v1/search", s.handleSearch)
+	mux.HandleFunc("/api/v1/search/tmdb", s.handleTMDBSearch)
+	mux.HandleFunc("/api/v1/search/anilist", s.handleAniListSearch)
+	mux.HandleFunc("/api/v1/search/games", s.handleSearchGames)
+	mux.HandleFunc("/api/v1/search/games/downloads", s.handleGameDownloads)
+	mux.HandleFunc("/api/v1/tokens", s.handleTokens)
+	mux.HandleFunc("/api/v1/tokens/revoke", s.handleTokenRevoke)
+	mux.HandleFunc("/api/v1/user/profile", s.handleUserProfile)
+	mux.HandleFunc("/api/v1/user/ftp", s.handleUserFtp)
+	mux.HandleFunc("/api/v1/user/cloud", s.handleUserCloud)
+	mux.HandleFunc("/api/v1/announcements", s.handleAnnouncementsGet)
+
+	mux.HandleFunc("/api/v1/admin/history", s.handleAdminHistory)
+	mux.HandleFunc("/api/v1/admin/access", s.handleAdminAccessGet)
+	mux.HandleFunc("/api/v1/admin/access/toggle", s.handleAdminAccessToggle)
+	mux.HandleFunc("/api/v1/admin/access/add", s.handleAdminAccessAdd)
+	mux.HandleFunc("/api/v1/admin/access/remove", s.handleAdminAccessRemove)
+	mux.HandleFunc("/api/v1/admin/access/check", s.handleAdminAccessCheck)
+	mux.HandleFunc("/api/v1/admin/user", s.handleAdminUserProfile)
+	mux.HandleFunc("/api/v1/admin/settings", s.handleAdminSettingsGet)
+	mux.HandleFunc("/api/v1/admin/settings/update", s.handleAdminSettingsUpdate)
+	mux.HandleFunc("/api/v1/admin/torbox/keys", s.handleAdminTorboxKeys)
+	mux.HandleFunc("/api/v1/admin/announcements/add", s.handleAdminAnnouncementsAdd)
+	mux.HandleFunc("/api/v1/admin/announcements/remove", s.handleAdminAnnouncementsRemove)
+	mux.HandleFunc("/api/v1/admin/announcements/clear", s.handleAdminAnnouncementsClear)
+	mux.HandleFunc("/api/v1/admin/discord/guild", s.handleAdminDiscordGuild)
+	mux.HandleFunc("/api/v1/admin/game-sources", s.handleAdminGameSources)
+	mux.HandleFunc("/api/v1/admin/game-sources/sync", s.handleAdminSyncGameSources)
+
+	// ─── Compatibility /v1/* aliases (session + token auth) ───
 	mux.HandleFunc("/v1/me", s.handleMe)
 	mux.HandleFunc("/v1/history", s.handleHistory)
 	mux.HandleFunc("/v1/progress", s.handleProgress)
@@ -264,7 +320,7 @@ func (s *Server) Stop() {
 // Handles rate limiting and access control for token-authenticated requests.
 func (s *Server) resolveUser(w http.ResponseWriter, r *http.Request) (userID string, ok bool) {
 	// Try session cookie first
-	if cookie, err := r.Cookie("disbox_session"); err == nil {
+	if cookie, err := r.Cookie("relais_session"); err == nil {
 		id, _, _, valid := s.store.GetSessionUser(cookie.Value)
 		if valid {
 			return id, true
@@ -553,7 +609,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		if userIP == "" {
 			userIP = strings.Split(r.RemoteAddr, ":")[0]
 		}
-		
+
 		permalinkFileID := fileID
 		if forceZip && !isSingleArchive {
 			permalinkFileID = -1
@@ -582,7 +638,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		browserTemplate.Execute(w, BrowseData{Title: "Error", ErrorMessage: "Failed to fetch file from TorBox."})
 		return
 	}
-	
+
 	// Forward Range header only for direct non-zip downloads to support multithreaded downloads and pause/resume
 	if !forceZip {
 		if rangeHeader := r.Header.Get("Range"); rangeHeader != "" {
@@ -770,7 +826,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request, entry *Do
 	}
 
 	if fileName == "" {
-		fileName = "Disbox File"
+		fileName = "relais File"
 		fileSize = 0
 	} else if ext := filepath.Ext(fileName); len(ext) > 1 {
 		fileType = strings.ToUpper(ext[1:2]) + strings.ToLower(ext[2:])
@@ -1230,7 +1286,7 @@ func (s *Server) IsAdmin(userID string) bool {
 			return true
 		}
 	}
-	
+
 	providerID := s.store.GetProviderID(userID)
 	if providerID != "" {
 		for _, adminID := range s.adminUsers {
@@ -1239,7 +1295,7 @@ func (s *Server) IsAdmin(userID string) bool {
 			}
 		}
 	}
-	
+
 	return false
 }
 
@@ -1316,35 +1372,54 @@ func getFileCategory(name string) string {
 	lower := strings.ToLower(name)
 
 	for _, ext := range []string{".mp4", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv", ".m4v"} {
-		if strings.HasSuffix(lower, ext) { return "video" }
+		if strings.HasSuffix(lower, ext) {
+			return "video"
+		}
 	}
 	for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".tiff"} {
-		if strings.HasSuffix(lower, ext) { return "image" }
+		if strings.HasSuffix(lower, ext) {
+			return "image"
+		}
 	}
 	for _, ext := range []string{".txt", ".nfo", ".log", ".md", ".csv", ".json", ".xml", ".yml", ".yaml", ".ini", ".cfg", ".conf"} {
-		if strings.HasSuffix(lower, ext) { return "text" }
+		if strings.HasSuffix(lower, ext) {
+			return "text"
+		}
 	}
 	for _, ext := range []string{".mp3", ".flac", ".wav", ".aac", ".ogg", ".wma", ".m4a", ".opus"} {
-		if strings.HasSuffix(lower, ext) { return "audio" }
+		if strings.HasSuffix(lower, ext) {
+			return "audio"
+		}
 	}
 	for _, ext := range []string{".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx"} {
-		if strings.HasSuffix(lower, ext) { return "subtitle" }
+		if strings.HasSuffix(lower, ext) {
+			return "subtitle"
+		}
 	}
 	for _, ext := range []string{".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso"} {
-		if strings.HasSuffix(lower, ext) { return "archive" }
+		if strings.HasSuffix(lower, ext) {
+			return "archive"
+		}
 	}
 	return "other"
 }
 
 func getCategoryIcon(category string) template.HTML {
 	switch category {
-	case "video":    return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><polyline points="10 8 16 12 10 16 10 8"/></svg>`)
-	case "image":    return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`)
-	case "text":     return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>`)
-	case "audio":    return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`)
-	case "subtitle": return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>`)
-	case "archive":  return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>`)
-	default:         return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`)
+	case "video":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><polyline points="10 8 16 12 10 16 10 8"/></svg>`)
+	case "image":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`)
+	case "text":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>`)
+	case "audio":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`)
+	case "subtitle":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>`)
+	case "archive":
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>`)
+	default:
+		return template.HTML(`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`)
 	}
 }
 
@@ -1359,10 +1434,14 @@ func getExtension(name string) string {
 func guessMimeType(name string) string {
 	lower := strings.ToLower(name)
 	switch {
-	case strings.HasSuffix(lower, ".mp4"):  return "video/mp4"
-	case strings.HasSuffix(lower, ".webm"): return "video/webm"
-	case strings.HasSuffix(lower, ".mkv"):  return "video/x-matroska"
-	default: return ""
+	case strings.HasSuffix(lower, ".mp4"):
+		return "video/mp4"
+	case strings.HasSuffix(lower, ".webm"):
+		return "video/webm"
+	case strings.HasSuffix(lower, ".mkv"):
+		return "video/x-matroska"
+	default:
+		return ""
 	}
 }
 
@@ -1477,4 +1556,3 @@ func sanitizeHeaderASCII(s string) string {
 	}
 	return res
 }
-

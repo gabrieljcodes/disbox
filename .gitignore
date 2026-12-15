@@ -1,4 +1,5 @@
 # Binaries for programs and plugins
+/relais
 *.exe
 *.exe~
 *.dll
@@ -17,8 +18,11 @@
 # Go workspace file
 go.work
 
-# Environment variables
+# Environment & runtime data
 .env
+data/
+ref-*.png
+*.jpeg
 
 # IDE specific files
 .vscode/

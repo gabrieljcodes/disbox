@@ -32,6 +32,7 @@ export default defineConfig({
       '/auth': 'http://localhost:8080',
       '/dl': 'http://localhost:8080',
       '/icon.png': 'http://localhost:8080',
+      '/logo.svg': 'http://localhost:8080',
       '/favicon.ico': 'http://localhost:8080',
     },
   },

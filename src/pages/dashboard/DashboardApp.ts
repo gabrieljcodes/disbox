@@ -8,12 +8,14 @@ export function renderDashboardApp(): string {
     <!-- Global Announcements -->
     <div id="announcements-container" class="announcements-wrapper"></div>
 
-    <!-- Top Navigation Bar -->
-    ${renderHeader()}
-
-    <!-- Main Container -->
-    <main class="dash-container">
+    <!-- Zone 1: Top Header & Dry Rectangular Tab Bar -->
+    <div class="relais-chrome">
+      ${renderHeader()}
       ${renderNavigation()}
+    </div>
+
+    <!-- Zone 2 & 3: Main Workspace -->
+    <main class="relais-main">
       ${renderPanels()}
     </main>
 

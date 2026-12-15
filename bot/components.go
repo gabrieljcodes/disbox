@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -92,9 +93,9 @@ func (b *Bot) handleHostersButton(s *discordgo.Session, i *discordgo.Interaction
 
 func (b *Bot) sendButtonError(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
 	embed := &discordgo.MessageEmbed{
-		Title:       "❌ Error",
-		Description: message,
-		Color:       0xff0000,
+		Title:       "relais · Request Failed",
+		Description: fmt.Sprintf("```text\nStatus:  [▲ ERROR]\nDetail:  %s\n```", message),
+		Color:       embedColorAmber,
 	}
 
 	s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{

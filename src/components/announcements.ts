@@ -2,7 +2,7 @@ import { fetchAnnouncements } from '../api/announcements';
 import { icon } from './icons';
 import { formatDate } from '../utils/format';
 
-const STORAGE_KEY = 'disbox_dismissed_announcements';
+const STORAGE_KEY = 'relais_dismissed_announcements';
 
 export function getDismissedAnnouncements(): string[] {
   try {

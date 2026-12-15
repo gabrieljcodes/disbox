@@ -1,7 +1,7 @@
 import { apiFetch } from './client';
 
 export async function sendToFtp(token: string, fileId?: number) {
-  return apiFetch('/v1/ftp/send', {
+  return apiFetch('/api/v1/relay/ftp/send', {
     method: 'POST',
     body: JSON.stringify({
       token,
@@ -11,7 +11,7 @@ export async function sendToFtp(token: string, fileId?: number) {
 }
 
 export async function sendToCloud(provider: string, token: string, fileId?: number, zip?: boolean) {
-  return apiFetch(`/v1/integration/${encodeURIComponent(provider)}`, {
+  return apiFetch(`/api/v1/relay/integration/${encodeURIComponent(provider)}`, {
     method: 'POST',
     body: JSON.stringify({
       token,

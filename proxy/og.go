@@ -165,54 +165,49 @@ func GenerateOGImage(name, size, hash, itemType string) ([]byte, error) {
 
 	dc := gg.NewContext(width, height)
 
-	// Background gradient
-	grad := gg.NewLinearGradient(0, 0, width, height)
-	grad.AddColorStop(0.0, parseHexColor("#5ECBA5"))
-	grad.AddColorStop(0.55, parseHexColor("#9ADEA8"))
-	grad.AddColorStop(1.0, parseHexColor("#C8EF9A"))
-	dc.SetFillStyle(grad)
+	// Gravure & Relay Swiss Brutalist obsidian canvas
+	dc.SetColor(parseHexColor("#09090B"))
 	dc.DrawRectangle(0, 0, width, height)
 	dc.Fill()
 
-	// Left Accent
-	dc.SetColor(parseHexColor("#1EBF6A"))
-	dc.DrawRoundedRectangle(0, 265, 8, 100, 4)
+	// Inner architectural panel card
+	dc.SetColor(parseHexColor("#111114"))
+	dc.DrawRoundedRectangle(36, 36, width-72, height-72, 4)
+	dc.Fill()
+	dc.SetColor(parseHexColor("#222228"))
+	dc.SetLineWidth(2)
+	dc.DrawRoundedRectangle(36, 36, width-72, height-72, 4)
+	dc.Stroke()
+
+	// Left emerald relay rail
+	dc.SetColor(parseHexColor("#10B981"))
+	dc.DrawRectangle(36, 36, 5, height-72)
 	dc.Fill()
 
-	// Top Right Deco
-	dc.SetColor(parseHexColor("#18C965"))
-	dc.DrawRoundedRectangle(1200-60-80, 40, 80, 4, 2)
+	// Top-right subtle emerald status bar
+	dc.SetColor(parseHexColor("#10B981"))
+	dc.DrawRectangle(width-140, 68, 72, 3)
 	dc.Fill()
 
-	// Bottom Deco
-	dc.DrawRoundedRectangle(1200-300-80, 630-45-4, 80, 4, 2)
+	// Vertical architectural rule
+	dc.SetColor(parseHexColor("#222228"))
+	dc.DrawRectangle(370, 64, 1, height-128)
 	dc.Fill()
 
-	// Divider
-	divGrad := gg.NewLinearGradient(360, 0, 360, height)
-	divGrad.AddColorStop(0.0, color.NRGBA{20, 100, 55, 0})
-	divGrad.AddColorStop(0.20, color.NRGBA{20, 100, 55, 64})
-	divGrad.AddColorStop(0.50, color.NRGBA{20, 100, 55, 76})
-	divGrad.AddColorStop(0.80, color.NRGBA{20, 100, 55, 64})
-	divGrad.AddColorStop(1.0, color.NRGBA{20, 100, 55, 0})
-	dc.SetFillStyle(divGrad)
-	dc.DrawRectangle(360, 0, 2, height)
-	dc.Fill()
-
-	// Left Panel
+	// Left Panel: Emblem & Wordmark
 	if logoImage != nil {
-		dc.DrawImage(logoImage, 50, 190)
+		dc.DrawImage(logoImage, 82, 132)
 	}
 
 	faceBold42 := truetype.NewFace(fontBold, &truetype.Options{Size: 42})
 	dc.SetFontFace(faceBold42)
-	dc.SetColor(parseHexColor("#0F3320"))
-	dc.DrawString("Disbox", 50, 340)
+	dc.SetColor(parseHexColor("#F4F4F5"))
+	dc.DrawString("relais", 82, 456)
 
 	faceBold14 := truetype.NewFace(fontBold, &truetype.Options{Size: 14})
 	dc.SetFontFace(faceBold14)
-	dc.SetColor(parseHexColor("#2D6B44"))
-	dc.DrawString("FILE SHARING", 50, 365)
+	dc.SetColor(parseHexColor("#10B981"))
+	dc.DrawString("TORBOX RELAY · HUB", 82, 488)
 
 	// Right Panel Title (Dynamic size & Wrapping)
 	maxWidth := 700.0
@@ -220,12 +215,12 @@ func GenerateOGImage(name, size, hash, itemType string) ([]byte, error) {
 	titleFace, titleLines, fontSize := fitTitle(dc, name, maxWidth, maxTitleH)
 
 	dc.SetFontFace(titleFace)
-	dc.SetColor(parseHexColor("#0F3320"))
+	dc.SetColor(parseHexColor("#F4F4F5"))
 
 	lineSpacing := fontSize * 1.25
-	titleStartY := 210.0
+	titleStartY := 215.0
 	if len(titleLines) > 1 {
-		titleStartY = 180.0
+		titleStartY = 185.0
 	}
 
 	for i, line := range titleLines {
@@ -234,24 +229,24 @@ func GenerateOGImage(name, size, hash, itemType string) ([]byte, error) {
 
 	// Accent Bar below title
 	accentY := titleStartY + float64(len(titleLines)-1)*lineSpacing + 35
-	dc.SetColor(color.NRGBA{15, 80, 40, 76})
-	dc.DrawRoundedRectangle(420, accentY, 45, 3, 1.5)
+	dc.SetColor(parseHexColor("#10B981"))
+	dc.DrawRectangle(420, accentY, 56, 3)
 	dc.Fill()
 
 	// Metadata Labels & Values
 	faceBold18 := truetype.NewFace(fontBold, &truetype.Options{Size: 18})
 	faceReg18 := truetype.NewFace(fontRegular, &truetype.Options{Size: 18})
 
-	startY := accentY + 40
+	startY := accentY + 46
 	drawMeta := func(label, value string, y float64) {
 		dc.SetFontFace(faceBold18)
-		dc.SetColor(parseHexColor("#0D3320"))
+		dc.SetColor(parseHexColor("#71717A"))
 		dc.DrawString(label, 420, y)
 
 		w, _ := dc.MeasureString(label)
 		dc.SetFontFace(faceReg18)
-		dc.SetColor(parseHexColor("#1F5535"))
-		dc.DrawString(value, 420+w+8, y)
+		dc.SetColor(parseHexColor("#F4F4F5"))
+		dc.DrawString(value, 420+w+12, y)
 	}
 
 	drawMeta("TYPE:", itemType, startY)

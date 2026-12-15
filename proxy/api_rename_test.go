@@ -150,4 +150,3 @@ func TestCleanZipFolderName(t *testing.T) {
 		}
 	}
 }
-
