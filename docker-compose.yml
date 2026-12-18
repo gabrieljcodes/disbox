@@ -21,5 +21,5 @@ services:
       - LOG_LEVEL=${FLARESOLVERR_LOG_LEVEL:-info}
       - PORT=8191
       - CAPTCHA_SOLVER=none
-    ports:
-      - "8191:8191"
+    expose:
+      - "8191"
