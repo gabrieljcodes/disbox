@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"relais/version"
 
@@ -637,6 +640,10 @@ func (s *Server) authenticateMCPRequest(w http.ResponseWriter, r *http.Request) 
 
 	if cookie, err := r.Cookie("relais_session"); err == nil {
 		if id, _, _, valid := s.store.GetSessionUser(cookie.Value); valid {
+			if allowed, reason := s.CheckAccess(id); !allowed {
+				jsonError(w, http.StatusForbidden, reason)
+				return "", false
+			}
 			return id, true
 		}
 	}
@@ -650,6 +657,10 @@ func (s *Server) authenticateMCPRequest(w http.ResponseWriter, r *http.Request) 
 
 	if token != "" {
 		if id, valid := s.store.GetAPIUser(token); valid {
+			if allowed, reason := s.CheckAccess(id); !allowed {
+				jsonError(w, http.StatusForbidden, reason)
+				return "", false
+			}
 			if !s.isMCPAdmin(id) && s.store.GetSetting("public_api_enabled", "true") != "true" {
 				jsonError(w, http.StatusForbidden, "Public API is currently disabled by administrators")
 				return "", false
@@ -660,6 +671,54 @@ func (s *Server) authenticateMCPRequest(w http.ResponseWriter, r *http.Request) 
 
 	jsonError(w, http.StatusUnauthorized, "Unauthorized")
 	return "", false
+}
+
+type mcpAuthFailureLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]time.Time
+}
+
+func newMCPAuthFailureLimiter() *mcpAuthFailureLimiter {
+	return &mcpAuthFailureLimiter{attempts: make(map[string][]time.Time)}
+}
+
+func (l *mcpAuthFailureLimiter) isBlocked(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := time.Now().Add(-time.Minute)
+	valid := l.attempts[ip][:0]
+	for _, ts := range l.attempts[ip] {
+		if ts.After(cutoff) {
+			valid = append(valid, ts)
+		}
+	}
+	if len(valid) == 0 {
+		delete(l.attempts, ip)
+		return false
+	}
+	l.attempts[ip] = valid
+	return len(valid) >= 20
+}
+
+func (l *mcpAuthFailureLimiter) recordFailure(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	valid := l.attempts[ip][:0]
+	for _, ts := range l.attempts[ip] {
+		if ts.After(cutoff) {
+			valid = append(valid, ts)
+		}
+	}
+	l.attempts[ip] = append(valid, now)
+}
+
+func mcpClientIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // RegisterMCPRoutes registers Streamable HTTP (/api/v1/mcp, /v1/mcp) and legacy SSE (/api/v1/mcp/sse, /v1/mcp/sse) MCP endpoints on the HTTP router.
@@ -690,10 +749,17 @@ func (s *Server) RegisterMCPRoutes(mux *http.ServeMux) {
 		server.WithAppendQueryToMessageEndpoint(),
 	)
 
+	limiter := newMCPAuthFailureLimiter()
 	authWrap := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := mcpClientIP(r)
+			if limiter.isBlocked(ip) {
+				jsonError(w, http.StatusTooManyRequests, "Too many authentication failures. Please try again later.")
+				return
+			}
 			userID, ok := s.authenticateMCPRequest(w, r)
 			if !ok {
+				limiter.recordFailure(ip)
 				return
 			}
 			ctx := context.WithValue(r.Context(), mcpUserKey, userID)

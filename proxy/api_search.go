@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -88,7 +89,8 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("Torrent search error for query %q: %v", query, err)
+		jsonError(w, http.StatusInternalServerError, "Search request failed")
 		return
 	}
 
@@ -132,7 +134,7 @@ func (s *Server) SearchTorrents(query, searchType string) ([]TorrentSearchResult
 					tmdbEndpoint = "tv"
 				}
 
-				tmdbURL := fmt.Sprintf("https://api.themoviedb.org/3/%s/%s/external_ids", tmdbEndpoint, tmdbID)
+				tmdbURL := fmt.Sprintf("https://api.themoviedb.org/3/%s/%s/external_ids", tmdbEndpoint, url.PathEscape(tmdbID))
 				if len(tmdbKey) == 32 {
 					tmdbURL += "?api_key=" + tmdbKey
 				}

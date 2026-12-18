@@ -15,6 +15,28 @@ func (b *Bot) setupComponentHandlers() {
 			return
 		}
 
+		if i.Member == nil || i.Member.User == nil {
+			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+				Type: discordgo.InteractionResponseChannelMessageWithSource,
+				Data: &discordgo.InteractionResponseData{
+					Content: "**relais** — This action can only be used inside a server.",
+					Flags:   discordgo.MessageFlagsEphemeral,
+				},
+			})
+			return
+		}
+
+		if isAllowed, reason := b.proxyServer.CheckAccess(i.Member.User.ID); !isAllowed {
+			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+				Type: discordgo.InteractionResponseChannelMessageWithSource,
+				Data: &discordgo.InteractionResponseData{
+					Content: "**relais · Access Denied** — " + reason,
+					Flags:   discordgo.MessageFlagsEphemeral,
+				},
+			})
+			return
+		}
+
 		customID := i.MessageComponentData().CustomID
 
 		if strings.HasPrefix(customID, "hosters_") {

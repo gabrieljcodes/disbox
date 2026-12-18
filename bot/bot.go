@@ -60,18 +60,28 @@ func (b *Bot) Start() error {
 	b.Session.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		// Only process ApplicationCommand interactions here
 		if i.Type == discordgo.InteractionApplicationCommand {
+			// Reject direct messages
+			if i.Member == nil || i.Member.User == nil {
+				s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseChannelMessageWithSource,
+					Data: &discordgo.InteractionResponseData{
+						Content: "**relais** — This command can only be used inside a server.",
+						Flags:   discordgo.MessageFlagsEphemeral,
+					},
+				})
+				return
+			}
+
 			// Check access control
-			if i.Member != nil && i.Member.User != nil {
-				if isAllowed, reason := b.proxyServer.CheckAccess(i.Member.User.ID); !isAllowed {
-					s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-						Type: discordgo.InteractionResponseChannelMessageWithSource,
-						Data: &discordgo.InteractionResponseData{
-							Content: "**relais · Access Denied** — " + reason,
-							Flags:   discordgo.MessageFlagsEphemeral,
-						},
-					})
-					return
-				}
+			if isAllowed, reason := b.proxyServer.CheckAccess(i.Member.User.ID); !isAllowed {
+				s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+					Type: discordgo.InteractionResponseChannelMessageWithSource,
+					Data: &discordgo.InteractionResponseData{
+						Content: "**relais · Access Denied** — " + reason,
+						Flags:   discordgo.MessageFlagsEphemeral,
+					},
+				})
+				return
 			}
 
 			if handler, ok := b.handlers[i.ApplicationCommandData().Name]; ok {
@@ -254,7 +264,16 @@ func (b *Bot) handleAddTorrent(s *discordgo.Session, i *discordgo.InteractionCre
 			magnetLink = opt.StringValue()
 			sourceDescription = magnetLink
 		case "file":
-			attachment := i.ApplicationCommandData().Resolved.Attachments[opt.Value.(string)]
+			attachID, ok := opt.Value.(string)
+			if !ok {
+				b.sendError(s, i, "Error", fmt.Errorf("invalid attachment parameter"))
+				return
+			}
+			attachment, ok := i.ApplicationCommandData().Resolved.Attachments[attachID]
+			if !ok || attachment == nil {
+				b.sendError(s, i, "Error", fmt.Errorf("attachment not found"))
+				return
+			}
 
 			if !strings.HasSuffix(strings.ToLower(attachment.Filename), ".torrent") {
 				b.sendError(s, i, "Error", fmt.Errorf("the file must have a .torrent extension"))
@@ -268,9 +287,14 @@ func (b *Bot) handleAddTorrent(s *discordgo.Session, i *discordgo.InteractionCre
 			}
 			defer resp.Body.Close()
 
-			fileData, err := io.ReadAll(resp.Body)
+			const maxAttachmentBytes = 15 << 20
+			fileData, err := io.ReadAll(io.LimitReader(resp.Body, maxAttachmentBytes+1))
 			if err != nil {
 				b.sendError(s, i, "Error reading file", err)
+				return
+			}
+			if len(fileData) > maxAttachmentBytes {
+				b.sendError(s, i, "Error", fmt.Errorf("the .torrent file exceeds the 15 MB limit"))
 				return
 			}
 
@@ -489,7 +513,11 @@ func (b *Bot) checkGBLimit(discordID string) error {
 	}
 
 	limitBytes := limitGB * 1024 * 1024 * 1024
-	totalBytes := b.proxyServer.GetUserTotalSize(discordID)
+	lookupID := discordID
+	if internalID, err := b.proxyServer.GetUserByProvider("discord", discordID); err == nil && internalID != "" {
+		lookupID = internalID
+	}
+	totalBytes := b.proxyServer.GetUserTotalSize(lookupID)
 
 	if totalBytes >= limitBytes {
 		return fmt.Errorf("Monthly quota reached (%d GB limit · current usage: %s)", limitGB, formatBytes(totalBytes))
@@ -634,6 +662,16 @@ func (b *Bot) handleDownloadStatus(s *discordgo.Session, i *discordgo.Interactio
 
 	options := i.ApplicationCommandData().Options
 	dlID := int(options[0].IntValue())
+
+	callerDiscordID := i.Member.User.ID
+	isAdmin := b.proxyServer.IsAdmin(callerDiscordID)
+	callerInternalID, _ := b.proxyServer.GetUserByProvider("discord", callerDiscordID)
+	if !isAdmin {
+		if _, sameUser, exists := b.proxyServer.FindExistingDownload(dlType, dlID, callerInternalID); exists && !sameUser {
+			b.sendError(s, i, "Access Denied", fmt.Errorf("you do not have permission to view this download"))
+			return
+		}
+	}
 
 	var foundClientIndex int
 	var err error

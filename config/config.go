@@ -75,6 +75,12 @@ func LoadConfig() (*Config, error) {
 		log.Fatal("RELAIS_BOT_TOKEN (or DISCORD_BOT_TOKEN) is not set")
 	}
 
+	if cfg.EncryptionKey == "" {
+		log.Println("[config] WARNING: RELAIS_ENCRYPTION_KEY is not set; encryption at rest for FTP/cloud credentials is disabled")
+	} else if len(cfg.EncryptionKey) != 32 {
+		log.Fatalf("RELAIS_ENCRYPTION_KEY (or ENCRYPTION_KEY) must be exactly 32 bytes (got %d)", len(cfg.EncryptionKey))
+	}
+
 	log.Printf("relais HTTP server listening on port %s", cfg.ProxyPort)
 	log.Printf("relais base URL: %s", cfg.ProxyBaseURL)
 	log.Printf("relais database: %s", cfg.DatabaseURL)

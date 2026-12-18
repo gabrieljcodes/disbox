@@ -42,7 +42,7 @@ func openDatabase(databaseURL string) (*sql.DB, error) {
 
 	if dbPath != ":memory:" {
 		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+			if err := os.MkdirAll(dir, 0o750); err != nil {
 				return nil, err
 			}
 		}

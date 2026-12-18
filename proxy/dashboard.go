@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -23,6 +24,20 @@ func (s *Server) handleHostersPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	stateBytes := make([]byte, 32)
+	_, _ = rand.Read(stateBytes)
+	state := hex.EncodeToString(stateBytes)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "relais_oauth_state",
+		Value:    state,
+		Path:     "/auth/callback",
+		MaxAge:   600,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(s.baseURL, "https"),
+		SameSite: http.SameSiteLaxMode,
+	})
+
 	redirectURI := s.baseURL + "/auth/callback"
 	u, _ := url.Parse("https://discord.com/api/oauth2/authorize")
 	q := u.Query()
@@ -30,6 +45,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	q.Set("redirect_uri", redirectURI)
 	q.Set("response_type", "code")
 	q.Set("scope", "identify guilds guilds.members.read")
+	q.Set("state", state)
 	u.RawQuery = q.Encode()
 
 	http.Redirect(w, r, u.String(), http.StatusTemporaryRedirect)
@@ -37,8 +53,38 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
+	state := r.URL.Query().Get("state")
+	stateCookie, cookieErr := r.Cookie("relais_oauth_state")
+
+	// Clear one-time OAuth state cookie regardless of outcome
+	http.SetCookie(w, &http.Cookie{
+		Name:     "relais_oauth_state",
+		Value:    "",
+		Path:     "/auth/callback",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(s.baseURL, "https"),
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	if cookieErr != nil || state == "" || stateCookie.Value == "" ||
+		subtle.ConstantTimeCompare([]byte(state), []byte(stateCookie.Value)) != 1 {
+		http.Redirect(w, r, "/dashboard?error=invalid_state", http.StatusTemporaryRedirect)
+		return
+	}
+
+	if errParam := r.URL.Query().Get("error"); errParam != "" {
+		log.Printf("OAuth provider error: %s", errParam)
+		if errParam == "access_denied" {
+			http.Redirect(w, r, "/dashboard?error=oauth_cancelled", http.StatusTemporaryRedirect)
+			return
+		}
+		http.Redirect(w, r, "/dashboard?error=oauth_failed", http.StatusTemporaryRedirect)
+		return
+	}
+
 	if code == "" {
-		http.Redirect(w, r, "/dashboard", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/dashboard?error=oauth_failed", http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -217,6 +263,8 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   strings.HasPrefix(s.baseURL, "https"),
+		SameSite: http.SameSiteLaxMode,
 	})
 
 	http.Redirect(w, r, "/auth/login", http.StatusTemporaryRedirect)

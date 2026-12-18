@@ -23,6 +23,8 @@ func NewStore(db *sql.DB, encKey string) *Store {
 	var key []byte
 	if len(encKey) == 32 {
 		key = []byte(encKey)
+	} else if len(encKey) > 0 {
+		log.Printf("[store] WARNING: encryption key must be exactly 32 bytes (got %d); encryption disabled", len(encKey))
 	}
 	isSQLite := false
 	if db != nil {
@@ -381,14 +383,24 @@ func (st *Store) SaveSession(sessionToken, userID string) error {
 	return err
 }
 
+const sessionMaxAge = 30 * 24 * time.Hour
+
 func (st *Store) GetSessionUser(sessionToken string) (userID, username, avatar string, ok bool) {
+	var createdAt time.Time
 	err := st.db.QueryRow(`
-		SELECT u.id, u.username, u.avatar 
+		SELECT u.id, u.username, u.avatar, s.created_at
 		FROM user_sessions s
 		JOIN users u ON s.user_id = u.id
 		WHERE s.session_token = $1
-	`, sessionToken).Scan(&userID, &username, &avatar)
-	return userID, username, avatar, err == nil
+	`, sessionToken).Scan(&userID, &username, &avatar, &createdAt)
+	if err != nil {
+		return "", "", "", false
+	}
+	if !createdAt.IsZero() && time.Since(createdAt) > sessionMaxAge {
+		st.DeleteSession(sessionToken)
+		return "", "", "", false
+	}
+	return userID, username, avatar, true
 }
 
 func (st *Store) DeleteSession(sessionToken string) {
@@ -1233,36 +1245,35 @@ func (st *Store) GetCloudConfig(userID string) (CloudConfig, error) {
 	c.Onefichier = onef.String
 	c.Pixeldrain = p.String
 
-	// Decrypt tokens gracefully; if decryption fails, fallback to value or empty
-	if c.Google != "" {
-		if dec, err := decrypt(st.encryptionKey, c.Google); err == nil {
-			c.Google = dec
+	// Decrypt tokens strictly; never expose raw ciphertext on failure.
+	decryptField := func(name, val string) (string, error) {
+		if val == "" {
+			return "", nil
 		}
+		dec, err := decrypt(st.encryptionKey, val)
+		if err != nil {
+			log.Printf("[store] failed to decrypt cloud config field %s for user %s: %v", name, userID, err)
+			return "", fmt.Errorf("failed to decrypt %s token: %w", name, err)
+		}
+		return dec, nil
 	}
-	if c.Dropbox != "" {
-		if dec, err := decrypt(st.encryptionKey, c.Dropbox); err == nil {
-			c.Dropbox = dec
-		}
+	if c.Google, err = decryptField("google", c.Google); err != nil {
+		return CloudConfig{}, err
 	}
-	if c.OneDrive != "" {
-		if dec, err := decrypt(st.encryptionKey, c.OneDrive); err == nil {
-			c.OneDrive = dec
-		}
+	if c.Dropbox, err = decryptField("dropbox", c.Dropbox); err != nil {
+		return CloudConfig{}, err
 	}
-	if c.Gofile != "" {
-		if dec, err := decrypt(st.encryptionKey, c.Gofile); err == nil {
-			c.Gofile = dec
-		}
+	if c.OneDrive, err = decryptField("onedrive", c.OneDrive); err != nil {
+		return CloudConfig{}, err
 	}
-	if c.Onefichier != "" {
-		if dec, err := decrypt(st.encryptionKey, c.Onefichier); err == nil {
-			c.Onefichier = dec
-		}
+	if c.Gofile, err = decryptField("gofile", c.Gofile); err != nil {
+		return CloudConfig{}, err
 	}
-	if c.Pixeldrain != "" {
-		if dec, err := decrypt(st.encryptionKey, c.Pixeldrain); err == nil {
-			c.Pixeldrain = dec
-		}
+	if c.Onefichier, err = decryptField("onefichier", c.Onefichier); err != nil {
+		return CloudConfig{}, err
+	}
+	if c.Pixeldrain, err = decryptField("pixeldrain", c.Pixeldrain); err != nil {
+		return CloudConfig{}, err
 	}
 
 	return c, nil
@@ -1329,7 +1340,8 @@ func (st *Store) GetCloudProviderToken(userID, dbField string) (string, error) {
 	}
 	decToken, err := decrypt(st.encryptionKey, encToken.String)
 	if err != nil {
-		return encToken.String, nil
+		log.Printf("[store] failed to decrypt cloud provider token %s for user %s: %v", dbField, userID, err)
+		return "", fmt.Errorf("failed to decrypt provider token")
 	}
 	return decToken, nil
 }

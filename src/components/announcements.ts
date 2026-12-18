@@ -1,6 +1,6 @@
 import { fetchAnnouncements } from '../api/announcements';
 import { icon } from './icons';
-import { formatDate } from '../utils/format';
+import { formatDate, escapeHtml } from '../utils/format';
 
 const STORAGE_KEY = 'relais_dismissed_announcements';
 
@@ -50,13 +50,13 @@ export async function initAnnouncements(containerId = 'announcements-container')
   container.innerHTML = activeAnnouncements
     .map(
       (a) => `
-      <div class="announcement-banner" id="announcement-${a.id}">
+      <div class="announcement-banner" id="announcement-${escapeHtml(a.id)}">
         <div class="announcement-content">
           <span class="announcement-icon">${icon('info', 16)}</span>
-          <span class="announcement-date">${formatDate(a.date || a.created_at)}:</span>
-          <span class="announcement-msg">${a.message}</span>
+          <span class="announcement-date">${escapeHtml(formatDate(a.date || a.created_at))}:</span>
+          <span class="announcement-msg">${escapeHtml(a.message)}</span>
         </div>
-        <button class="announcement-dismiss" data-dismiss="${a.id}" aria-label="Dismiss Announcement">
+        <button class="announcement-dismiss" data-dismiss="${escapeHtml(a.id)}" aria-label="Dismiss Announcement">
           ${icon('x', 16)}
         </button>
       </div>

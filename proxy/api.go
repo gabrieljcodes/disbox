@@ -321,10 +321,11 @@ func (s *Server) repairGenericNames(userID string) {
 }
 
 func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
-	_, ok := s.resolveUser(w, r)
+	userID, ok := s.resolveUser(w, r)
 	if !ok {
 		return
 	}
+	isAdmin := s.IsAdmin(userID)
 
 	tokens := r.URL.Query().Get("tokens")
 	if tokens == "" {
@@ -339,6 +340,10 @@ func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 	for _, token := range tokenList {
 		token = strings.TrimSpace(token)
 		if token == "" {
+			continue
+		}
+
+		if _, _, _, _, err := s.store.FindDownloadInfoByToken(token, userID, isAdmin); err != nil {
 			continue
 		}
 
@@ -465,6 +470,7 @@ func (s *Server) handleAddTorrentFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 15<<20)
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		jsonError(w, http.StatusBadRequest, "Failed to parse upload. Max file size is 10MB.")
 		return
@@ -1094,7 +1100,8 @@ func (s *Server) handleHosters(w http.ResponseWriter, r *http.Request) {
 
 	hosters, err := s.getAggregatedHosters()
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("Failed to fetch hosters: %v", err)
+		jsonError(w, http.StatusInternalServerError, "Failed to load hosters")
 		return
 	}
 
@@ -1148,7 +1155,12 @@ func (s *Server) handleUserCloud(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		existing, _ := s.store.GetCloudConfig(userID)
+		existing, err := s.store.GetCloudConfig(userID)
+		if err != nil {
+			log.Printf("Failed to read existing cloud config for user %s: %v", userID, err)
+			jsonError(w, http.StatusInternalServerError, "Failed to read existing cloud config")
+			return
+		}
 		if req.Google == "" || isSecretMasked(req.Google) {
 			req.Google = existing.Google
 		}
@@ -1352,6 +1364,11 @@ func (s *Server) handleIntegration(w http.ResponseWriter, r *http.Request) {
 
 	statusCode, resp, err := s.SendDownloadToCloud(userID, provider, historyToken, targetFileID, reqZip, req)
 	if err != nil {
+		if statusCode >= http.StatusInternalServerError {
+			log.Printf("[Cloud] Internal error for provider %s: %v", provider, err)
+			jsonError(w, statusCode, "Cloud integration request failed")
+			return
+		}
 		jsonError(w, statusCode, err.Error())
 		return
 	}
@@ -2073,7 +2090,8 @@ func (s *Server) handleAdminTorboxKeys(w http.ResponseWriter, r *http.Request) {
 		testClient := torbox.NewClient(newKey)
 		info, err := testClient.GetUserInfo()
 		if err != nil {
-			jsonError(w, http.StatusBadRequest, "Invalid TorBox API key: "+err.Error())
+			log.Printf("TorBox API key validation failed: %v", err)
+			jsonError(w, http.StatusBadRequest, "Invalid TorBox API key")
 			return
 		}
 		currentKeys = append(currentKeys, newKey)
@@ -2283,9 +2301,24 @@ func (s *Server) handleQueueMove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		jsonError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
+
+	userID, ok := s.resolveUser(w, r)
+	if !ok {
+		return
+	}
+
+	s.apiRateLimitsMu.Lock()
+	rateKey := "speedtest:" + userID
+	if last, exists := s.apiRateLimits[rateKey]; exists && time.Since(last) < 5*time.Second {
+		s.apiRateLimitsMu.Unlock()
+		jsonError(w, http.StatusTooManyRequests, "Speedtest rate limit exceeded. Please wait a few seconds.")
+		return
+	}
+	s.apiRateLimits[rateKey] = time.Now()
+	s.apiRateLimitsMu.Unlock()
 
 	sizeStr := r.URL.Query().Get("size")
 	size, err := strconv.ParseInt(sizeStr, 10, 64)

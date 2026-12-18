@@ -13,7 +13,9 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"relais/config"
@@ -79,6 +81,36 @@ type Server struct {
 	ftpManager      *FTPManager
 }
 
+// sharedDownloadHTTPClient bounds connection setup and response headers without capping
+// total transfer duration so large streaming downloads are never interrupted.
+var sharedDownloadHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConnsPerHost:   16,
+	},
+}
+
+func (s *Server) securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		h.Set("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'self'; form-action 'self'")
+		if strings.HasPrefix(strings.ToLower(s.baseURL), "https://") || r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // NewServer accepts a Config struct, a ClientPool, and an open database connection.
 // The constructor reads what it needs from config; callers don't thread individual values.
 func NewServer(cfg *config.Config, clientPool *torbox.ClientPool, db *sql.DB) (*Server, error) {
@@ -125,8 +157,10 @@ func NewServer(cfg *config.Config, clientPool *torbox.ClientPool, db *sql.DB) (*
 	s.registerRoutes(mux)
 
 	s.httpServer = &http.Server{
-		Addr:    ":" + s.port,
-		Handler: mux,
+		Addr:              ":" + s.port,
+		Handler:           s.securityHeadersMiddleware(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	return s, nil
@@ -323,6 +357,10 @@ func (s *Server) resolveUser(w http.ResponseWriter, r *http.Request) (userID str
 	if cookie, err := r.Cookie("relais_session"); err == nil {
 		id, _, _, valid := s.store.GetSessionUser(cookie.Value)
 		if valid {
+			if allowed, reason := s.CheckAccess(id); !allowed {
+				jsonError(w, http.StatusForbidden, reason)
+				return "", false
+			}
 			return id, true
 		}
 	}
@@ -334,6 +372,10 @@ func (s *Server) resolveUser(w http.ResponseWriter, r *http.Request) (userID str
 		if token != "" {
 			id, valid := s.store.GetAPIUser(token)
 			if valid {
+				if allowed, reason := s.CheckAccess(id); !allowed {
+					jsonError(w, http.StatusForbidden, reason)
+					return "", false
+				}
 				// Rate limit check for token-auth users (not admins)
 				if !s.IsAdmin(id) {
 					if s.store.GetSetting("public_api_enabled", "true") != "true" {
@@ -605,9 +647,17 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	customName, origName, _ := s.store.GetDownloadNameForToken(token)
 
 	if !s.proxyMode && customName == "" {
-		userIP := r.Header.Get("X-Forwarded-For")
-		if userIP == "" {
-			userIP = strings.Split(r.RemoteAddr, ":")[0]
+		rawIP := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0])
+		if rawIP == "" {
+			if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				rawIP = host
+			} else {
+				rawIP = r.RemoteAddr
+			}
+		}
+		userIP := ""
+		if ip, err := netip.ParseAddr(strings.TrimSpace(rawIP)); err == nil {
+			userIP = ip.String()
 		}
 
 		permalinkFileID := fileID
@@ -646,7 +696,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	resp, err := http.DefaultClient.Do(reqDownload)
+	resp, err := sharedDownloadHTTPClient.Do(reqDownload)
 	if err != nil {
 		log.Printf("Failed to fetch file from TorBox: %v", err)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1252,17 +1302,26 @@ func (s *Server) handleRead(w http.ResponseWriter, r *http.Request) {
 
 // ─── Access Control ───
 
-// CheckAccess verifies if a discord user is allowed to use the bot/dashboard.
+// CheckAccess verifies if a user (internal UUID or Discord Snowflake) is allowed to use the bot/dashboard.
 func (s *Server) CheckAccess(userID string) (bool, string) {
-	for _, admin := range s.adminUsers {
-		if admin == userID {
-			return true, ""
-		}
+	if s.IsAdmin(userID) {
+		return true, ""
 	}
 
 	whitelistEnabled, blacklistEnabled := s.store.GetAccessSettings()
 
-	listType, err := s.store.CheckAccess(userID)
+	// access_list.user_id stores internal UUIDs; translate Discord Snowflakes if needed.
+	lookupID := userID
+	if !strings.Contains(userID, "-") {
+		if internalID, err := s.store.GetUserByProvider("discord", userID); err == nil && internalID != "" {
+			lookupID = internalID
+		}
+	}
+
+	listType, err := s.store.CheckAccess(lookupID)
+	if err != nil && err != sql.ErrNoRows {
+		log.Printf("[access] CheckAccess lookup failed for %s: %v", lookupID, err)
+	}
 
 	if whitelistEnabled == "true" {
 		if err == nil && listType == "whitelist" {
@@ -1278,6 +1337,16 @@ func (s *Server) CheckAccess(userID string) (bool, string) {
 	}
 
 	return true, ""
+}
+
+// GetUserByProvider resolves a provider ID (e.g., Discord Snowflake) to the internal user UUID.
+func (s *Server) GetUserByProvider(provider, providerID string) (string, error) {
+	return s.store.GetUserByProvider(provider, providerID)
+}
+
+// FindExistingDownload checks if a download already exists in history and whether userID owns a copy.
+func (s *Server) FindExistingDownload(dlType string, downloadID int, userID string) (linkToken string, sameUser bool, exists bool) {
+	return s.store.FindExistingDownload(dlType, downloadID, userID)
 }
 
 func (s *Server) IsAdmin(userID string) bool {

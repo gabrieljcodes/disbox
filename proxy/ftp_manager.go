@@ -212,7 +212,7 @@ func (fm *FTPManager) upload(job *QueuedFTPJob) {
 		return
 	}
 
-	resp, err := http.Get(downloadURL)
+	resp, err := sharedDownloadHTTPClient.Get(downloadURL)
 	if err != nil {
 		fm.completeJob(job, "error", fmt.Sprintf("Failed to fetch file: %v", err))
 		return

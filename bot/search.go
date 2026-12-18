@@ -3,12 +3,15 @@ package bot
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"relais/torbox"
 	"strconv"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
 )
+
+var validInfoHashRegex = regexp.MustCompile(`^([0-9a-fA-F]{40}|[a-zA-Z2-7]{32})$`)
 
 const (
 	resultsPerPage    = 5
@@ -421,6 +424,10 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 	}
 
 	hash := parts[2]
+	if !validInfoHashRegex.MatchString(hash) {
+		b.sendSearchError(s, i, fmt.Errorf("invalid torrent infohash"))
+		return
+	}
 
 	// Get magnet link (simplified - in production you'd store this)
 	magnetLink := fmt.Sprintf("magnet:?xt=urn:btih:%s", hash)
@@ -452,7 +459,12 @@ func (b *Bot) handleAddTorrentFromSearch(s *discordgo.Session, i *discordgo.Inte
 		return
 	}
 
-	torrentID := int(data["torrent_id"].(float64))
+	rawTorrentID, ok := data["torrent_id"].(float64)
+	if !ok {
+		b.sendSearchError(s, i, fmt.Errorf("failed to parse torrent ID from response"))
+		return
+	}
+	torrentID := int(rawTorrentID)
 	name, _ := data["name"].(string)
 
 	block := fmt.Sprintf(

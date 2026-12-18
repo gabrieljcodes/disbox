@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,7 +34,8 @@ func (s *Server) handleAniListSearch(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, "Missing 'query' parameter")
 			return
 		}
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("AniList search error for query %q: %v", query, err)
+		jsonError(w, http.StatusInternalServerError, "AniList search failed")
 		return
 	}
 

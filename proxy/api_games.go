@@ -213,7 +213,8 @@ func (s *Server) SearchGamesMetadata(query string) ([]IGDBGameItem, error) {
 func queryIGDB(clientID, token, query string) ([]IGDBGameItem, error) {
 	igdbURL := "https://api.igdb.com/v4/games"
 
-	safeQuery := strings.ReplaceAll(query, "\"", "\\\"")
+	safeQuery := strings.ReplaceAll(query, `\`, `\\`)
+	safeQuery = strings.ReplaceAll(safeQuery, `"`, `\"`)
 	bodyStr := fmt.Sprintf(`fields name, summary, slug, first_release_date, total_rating, cover.url, cover.image_id, genres.name, platforms.name, platforms.abbreviation; search "%s"; limit 24;`, safeQuery)
 
 	req, err := http.NewRequest("POST", igdbURL, bytes.NewBufferString(bodyStr))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,7 +35,8 @@ func (s *Server) handleTMDBSearch(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, "Missing 'query' parameter")
 			return
 		}
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("TMDB search error for query %q: %v", query, err)
+		jsonError(w, http.StatusInternalServerError, "TMDB search failed")
 		return
 	}
 
